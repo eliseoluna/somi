@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import httpx
 import numpy as np
@@ -54,3 +54,31 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(event["error"], "ReadTimeout")
         self.assertNotIn("sensitive", str(event))
         self.assertNotIn("hello", str(event))
+
+    def test_plays_each_sentence_before_synthesizing_the_next(self):
+        self.chat.return_value = "**Welcome!** The price is 3.50. Anything else?"
+        events = Mock()
+        events.attach_mock(self.tts.synthesize, "speak")
+        events.attach_mock(self.play, "play")
+        self.tts.synthesize.side_effect = [(b"a", 24000), (b"b", 22050), (b"c", 24000)]
+        main.run_turn(self.tts)
+        self.chat.assert_called_once_with("hello")
+        self.assertEqual(events.mock_calls, [
+            call.speak("Welcome!"), call.play(b"a", 24000),
+            call.speak("The price is 3.50."), call.play(b"b", 22050),
+            call.speak("Anything else?"), call.play(b"c", 24000),
+        ])
+
+    def test_no_words_skips_synthesis(self):
+        self.chat.return_value = " ... !!! "
+        main.run_turn(self.tts)
+        self.tts.synthesize.assert_not_called()
+
+    def test_remote_synthesis_failure_stops_remaining_sentences(self):
+        self.chat.return_value = "One. Two. Three."
+        self.tts.synthesize.side_effect = [(b"a", 24000), httpx.ReadTimeout("timeout")]
+        with self.assertLogs(main.logger, "WARNING") as logs:
+            main.run_turn(self.tts)
+        self.assertEqual(logs.records[0].stage, "synthesis")
+        self.play.assert_called_once_with(b"a", 24000)
+        self.assertEqual(self.tts.synthesize.call_count, 2)

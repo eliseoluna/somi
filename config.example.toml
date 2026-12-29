@@ -25,3 +25,7 @@ word = "~/.config/somi/wake/hey_somi.onnx"
 llama_server_bin = "llama-server"
 model_path = ""
 context = 8192
+
+[audio]
+# Exact microphone name. Leave empty to follow the system default.
+input_device = ""

@@ -7,7 +7,7 @@ if not exist .venv\Scripts\python.exe (
     exit /b 1
 )
 set HF_HUB_OFFLINE=1
-.venv\Scripts\python.exe -m somi.launch
+.venv\Scripts\python.exe -m somi.launch %*
 if errorlevel 1 (
     pause
     exit /b 1

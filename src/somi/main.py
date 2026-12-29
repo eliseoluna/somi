@@ -12,6 +12,7 @@ from openai import OpenAIError
 from somi.capture import record_until_silence
 from somi.llm import ChatError, chat
 from somi.play import play
+from somi.sentences import split_sentences
 from somi.stt import transcribe
 from somi.tts import get_tts_backend
 from somi.tts.base import TTSEngine
@@ -55,14 +56,15 @@ def run_turn(tts: TTSEngine) -> None:
             logger.info("empty_transcript")
             return
         stage = "chat"
-        response = sanitize_for_speech(chat(text))
-        if not response:
+        sentences = split_sentences(sanitize_for_speech(chat(text)))
+        if not sentences:
             logger.info("no_speakable_reply")
             return
-        stage = "synthesis"
-        wav, rate = tts.synthesize(response)
-        stage = "playback"
-        play(wav, rate)
+        for sentence in sentences:
+            stage = "synthesis"
+            wav, rate = tts.synthesize(sentence)
+            stage = "playback"
+            play(wav, rate)
     except (OpenAIError, ChatError, httpx.HTTPError, sd.PortAudioError) as exc:
         logger.warning("turn_failed", extra={
             "stage": stage,

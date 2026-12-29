@@ -1,0 +1,69 @@
+import os
+import unittest
+from unittest.mock import patch
+
+import sounddevice as sd
+
+from somi import credentials, launch
+
+
+class KeyTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"DEEPSEEK_API_KEY": "", "SOMI_LLM_API_KEY": ""}))
+        self.enterContext(patch.object(launch, "WINDOWS", True))
+        self.config = {"backend": "api", "base_url": credentials.DEEPSEEK, "api_key": ""}
+        self.enterContext(patch.object(launch.settings, "get", side_effect=lambda _, k: self.config[k]))
+        self.read = self.enterContext(patch.object(credentials, "read", return_value=""))
+        self.save = self.enterContext(patch.object(credentials, "save"))
+        self.prompt = self.enterContext(patch.object(launch, "getpass", return_value="dummy"))
+
+    def test_first_launch_then_saved_key(self):
+        launch.configure_key()
+        self.save.assert_called_once_with("dummy")
+        self.read.return_value = "saved"
+        launch.configure_key()
+        self.prompt.assert_called_once()
+        self.assertEqual(os.environ["SOMI_LLM_API_KEY"], "saved")
+        self.assertEqual(os.environ["SOMI_LLM_BASE_URL"], credentials.DEEPSEEK)
+
+    def test_other_endpoint_never_gets_windows_key(self):
+        self.config["base_url"] = "https://example.invalid"
+        launch.configure_key()
+        self.read.assert_not_called()
+        self.save.assert_not_called()
+
+    def test_empty_prompt_preserves_existing_entry(self):
+        self.prompt.return_value = " "
+        with self.assertRaises(SystemExit):
+            launch.prompt(credentials.DEEPSEEK, True)
+        self.save.assert_not_called()
+
+    def test_configured_key_takes_precedence(self):
+        self.config["api_key"] = "configured"
+        launch.configure_key()
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+
+
+class MicrophoneTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(launch.settings, "get", return_value="Headset (EarPods)"))
+        self.devices = self.enterContext(patch.object(sd, "query_devices"))
+        self.check = self.enterContext(patch.object(sd, "check_input_settings"))
+        self.default = self.enterContext(patch.object(sd, "default"))
+        self.default.device = (1, 6)
+
+    def test_prefers_input_and_leaves_output_alone(self):
+        mic = dict(name="Headset (EarPods)", index=11, max_input_channels=1)
+        self.devices.side_effect = [
+            {"name": "Array"}, [dict(mic, index=6, max_input_channels=0), mic], mic
+        ]
+        launch.configure_input()
+        self.assertEqual(self.default.device, (11, 6))
+        self.check.assert_called_once_with(channels=1, samplerate=16000, dtype="int16")
+
+    def test_no_silent_switch_to_other_microphone(self):
+        self.devices.side_effect = [{"name": "Array"}, []]
+        with self.assertRaisesRegex(SystemExit, "Connect"):
+            launch.configure_input()
+        self.check.assert_not_called()
