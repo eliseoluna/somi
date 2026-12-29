@@ -33,6 +33,29 @@ input_device = "Headset (EarPods)"
 If that microphone is unavailable, reconnect it and restart Somi. Set
 `input_device = ""` to follow the system default. Playback uses the default output.
 
+### Speaking with Somi
+
+Somi starts speaking as complete sentences arrive. During playback, speak over
+Somi to interrupt and ask a new question. The microphone remains open for that
+utterance. Interrupted replies stay out of conversation history. Interruption
+only works during playback, so wait until you hear speech.
+
+After a successful answer you have five seconds to start another question
+without saying "Hey Somi". Silence, a blank transcript or a failed request
+returns Somi to wake detection. History still lasts until exit. Nearby speech
+during playback or the follow-up window can be transcribed and sent to your
+configured provider. Use EarPods or other headphones to avoid speaker feedback.
+There is no acoustic echo cancellation.
+
+These settings go in the existing `[audio]` section. Set `interruptible = false`
+to turn off listening during playback and `follow_up_sec = 0` to require the
+wake word after each answer. The allowed window is 0 to 20 seconds.
+
+```toml
+interruptible = true
+follow_up_sec = 5
+```
+
 ## Development
 
 Run the offline tests from the repository root in PowerShell.
@@ -42,5 +65,33 @@ Run the offline tests from the repository root in PowerShell.
 ```
 
 The tests simulate microphone input, playback and API requests. They do not require credentials.
+
+### Experimental wake retraining
+
+After Windows setup, run the following in PowerShell from the repository root.
+The export libraries go in the ignored build folder. The training script uses
+local Kokoro and openWakeWord models, with no microphone or API calls.
+
+```powershell
+.\.uv\uv.exe pip install --python .venv\Scripts\python.exe --target build\wake-tools --no-deps onnx==1.17.0 protobuf==5.29.6
+$env:PYTHONPATH = "build\wake-tools"
+.\.venv\Scripts\python.exe train_wake.py
+```
+
+The script caches synthesized phrases under `build/wake`, trains a classifier
+on openWakeWord embeddings and checks ONNX predictions against the classifier.
+Use a fresh cache if changing phrases or Kokoro models. The candidate is
+`build/wake/hey_somi_candidate.onnx`. It does not replace the installed detector.
+The comparison counts clips triggering at least once at 0.5 on six held-out
+synthetic voices. This cannot estimate false wakes per hour in a real room.
+Full-scale retraining still needs diverse speech, real background noise,
+room impulse responses and independent microphone evaluation.
+
+On the first local comparison after adding shifted negatives, the candidate
+detected 35/36 isolated wake clips and triggered on 5/108 negatives. The bundled
+detector scored 15/36 and 15/108. On separate phrases the candidate detected
+4/6 wake words followed by a question and triggered on 4/30 negatives, including
+three "I think so" clips. The bundled detector scored 5/6 and 2/30. These are
+small synthetic checks. Keep the bundled detector as the default.
 
 For Linux, see `setup.sh` and review the local server defaults before running `uv run somi`. See [DESIGN.md](DESIGN.md) for architecture and [server/README.md](server/README.md) for the optional remote speech server.

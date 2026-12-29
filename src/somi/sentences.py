@@ -54,9 +54,15 @@ def _is_abbrev(s: str, dot: int, after: int) -> bool:
 
 def split_sentences(text: str) -> list[str]:
     """Split English text into sentences, preserving punctuation and quotes."""
-    s = " ".join(text.split())
-    if not s:
-        return []
+    ready, tail = split_ready(" ".join(text.split()))
+    piece = tail.strip()
+    if piece and any(ch.isalnum() for ch in piece):
+        ready.append(piece)
+    return ready
+
+
+def split_ready(s: str) -> tuple[list[str], str]:
+    """Leave uncertain punctuation and trailing whitespace in the raw tail."""
 
     sentences: list[str] = []
     start = 0
@@ -72,9 +78,11 @@ def split_sentences(text: str) -> list[str]:
             while k < n and s[k] in _CLOSERS:
                 k += 1
 
-            if k == n or s[k].isspace():
+            if k == n or (s[k].isspace() and not _next_char(s, k)):
+                break
+            if s[k].isspace():
                 if not (j == i + 1 and s[i] == "." and _is_abbrev(s, i, k)):
-                    piece = s[start:k].strip()
+                    piece = " ".join(s[start:k].split())
                     if piece and any(ch.isalnum() for ch in piece):
                         sentences.append(piece)
                     start = i = k
@@ -83,7 +91,4 @@ def split_sentences(text: str) -> list[str]:
             continue
         i += 1
 
-    piece = s[start:].strip()
-    if piece and any(ch.isalnum() for ch in piece):
-        sentences.append(piece)
-    return sentences
+    return sentences, s[start:]

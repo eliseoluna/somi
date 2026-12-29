@@ -20,6 +20,12 @@ configuration, credentials, microphone data and final integration local.
    files and prohibit recursive delegation, Git operations, dependency installs
    and access outside the scratch directory. Never grant extra directories.
 
+   On Windows, Harness writes to `%USERPROFILE%\.dsh\profiles\headless\cordis.yml`
+   at startup. In Codex workspace-write mode, request approval with
+   `sandbox_permissions: require_escalated` for the single command that creates
+   a fresh temporary directory, changes into it and runs the CLI below.
+   Keep the Harness flags unchanged. If approval is denied, work locally.
+
    ```text
    dsh headless --permission-mode workspace-write --approval-policy never --json -
    ```

@@ -32,23 +32,17 @@
     Runtime Loop
     
     
-    loop:
-        wait_for_wake_word()            # SLEEP  — openWakeWord blocks until wake word
-        audio = record_until_silence()  # LISTEN — capture with VAD endpoint detection
-        text = stt(audio)               # THINK  — faster-whisper, local CPU
-        response = llm(text)            # THINK  — local/desktop/cloud (toggle)
-        response = sanitize(response)   # THINK  — strip emoji/symbols so TTS won't crash
-        speech = tts(response)          # THINK  — Kokoro (default) OR remote Qwen3-TTS
-        play(speech)                    # SPEAK  — sounddevice playback
-    
-    
-    Models load lazily on first use (whisper on first transcribe, Kokoro on first
-    synthesize), so idle Somi holds only the tiny wake-word model — near-zero
-    resource footprint for the on/off switch.
-    
-    Interruption ("barge-in") — the user starts talking while Somi is speaking — is a
-    later concern. v0.1 is a blocking loop; asyncio comes when interruption matters.
-    
+    After wake detection, Silero confirms speech on 32 ms microphone frames.
+    Whisper transcribes the utterance locally. The chat client streams text
+    into the sentence splitter. Kokoro synthesizes and plays one sentence at
+    a time. The next chunk is read after playback. A completed exchange enters
+    history only after successful playback.
+
+    During playback the microphone uses a higher speech threshold. On sustained
+    speech, abort output, retain the start of the utterance and transcribe the
+    replacement question. After normal playback allow a bounded follow-up.
+    Silence or a turn error returns to wake detection.
+
     Component Map
     
     | Stage     | Implementation       | Default location | Notes                                     |

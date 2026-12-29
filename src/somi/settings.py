@@ -15,7 +15,7 @@ import tomllib
 from pathlib import Path
 
 DEFAULTS = {
-    "audio": {"input_device": ""},
+    "audio": {"input_device": "", "interruptible": True, "follow_up_sec": 5},
     "llm": {
         "backend": "local",                         # local | api | desktop
         "base_url": "http://10.0.0.215:8080/v1",

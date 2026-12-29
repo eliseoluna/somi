@@ -1,48 +1,90 @@
-"""Record a single utterance with separate start and end timeouts."""
+"""Streaming speech detection with faster-whisper's bundled Silero v6 model."""
 
+from collections import deque
 from math import ceil
 
 import numpy as np
 import sounddevice as sd
+from faster_whisper.vad import get_vad_model
 
 SAMPLE_RATE = 16000
 FRAME = 512  # 32 ms
 
 
-def record_until_silence(
-    threshold_db=-40.0, silence_sec=1.3, max_sec=20.0, start_timeout_sec=4.0
-) -> np.ndarray:
-    """Return mono samples, or an empty array if speech never starts."""
+class VoiceDetector:
+    """Keep recurrent state per microphone session, sharing only the ONNX model."""
+
+    def __init__(self):
+        self.session = get_vad_model().session
+        self.h = np.zeros((1, 1, 128), dtype=np.float32)
+        self.c = np.zeros_like(self.h)
+        self.context = np.zeros(64, dtype=np.float32)
+
+    def __call__(self, frame):
+        samples = np.concatenate((self.context, frame))[None, :]
+        scores, self.h, self.c = self.session.run(
+            None, {"input": samples, "h": self.h, "c": self.c}
+        )
+        self.context = frame[-64:]
+        return scores.item()
+
+
+def microphone():
+    return sd.RawInputStream(
+        samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=FRAME
+    )
+
+
+def read_frame(stream):
+    data, _ = stream.read(FRAME)
+    return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+class Utterance:
+    def __init__(self, onset_frames=3, threshold=0.5):
+        self.detect = VoiceDetector()
+        self.preroll = deque(maxlen=10)
+        self.onset_frames = onset_frames
+        self.threshold = threshold
+        self.voiced = 0
+        self.frames = []
+        self.silent = 0
+
+    def feed(self, frame):
+        probability = self.detect(frame)
+        if self.frames:
+            self.frames.append(frame)
+            self.silent = self.silent + 1 if probability < 0.35 else 0
+        else:
+            self.preroll.append(frame)
+            self.voiced = self.voiced + 1 if probability >= self.threshold else 0
+            if self.voiced >= self.onset_frames:
+                self.frames.extend(self.preroll)
+
+    def finish(self, stream, silence_sec=1.3, max_sec=20.0):
+        limit = ceil(silence_sec * SAMPLE_RATE / FRAME)
+        cap = int(max_sec * SAMPLE_RATE)
+        while self.silent < limit and len(self.frames) * FRAME < cap:
+            self.feed(read_frame(stream))
+        return np.concatenate(self.frames)[:cap]
+
+
+def record_until_silence(silence_sec=1.3, max_sec=20.0, start_timeout_sec=4.0) -> np.ndarray:
+    """Allow an onset at the deadline to finish confirmation."""
     if min(silence_sec, max_sec, start_timeout_sec) <= 0:
         raise ValueError("Recording timeouts must be positive.")
-    start_limit = ceil(start_timeout_sec * SAMPLE_RATE / FRAME)
-    silence_limit = ceil(silence_sec * SAMPLE_RATE / FRAME)
-    max_samples = int(max_sec * SAMPLE_RATE)
-    chunks = []
-    silent = 0
-    has_speech = False
-
-    with sd.RawInputStream(
-        samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=FRAME
-    ) as stream:
-        for _ in range(ceil(max_samples / FRAME)):
-            data, _ = stream.read(FRAME)
-            audio = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
-            chunks.append(audio)
-            rms = np.sqrt(np.mean(audio ** 2))
-            if 20 * np.log10(rms + 1e-9) > threshold_db:
-                has_speech = True
-                silent = 0
-            elif has_speech:
-                silent += 1
-                if silent >= silence_limit:
-                    break
-            elif len(chunks) >= start_limit:
+    start_limit = ceil(min(start_timeout_sec, max_sec) * SAMPLE_RATE / FRAME)
+    speech = Utterance()
+    end = min(ceil(max_sec * SAMPLE_RATE / FRAME), start_limit + speech.onset_frames - 1)
+    with microphone() as stream:
+        for count in range(1, end + 1):
+            speech.feed(read_frame(stream))
+            if speech.frames:
+                remaining = max_sec - (count - len(speech.frames)) * FRAME / SAMPLE_RATE
+                return speech.finish(stream, silence_sec, remaining)
+            if count >= start_limit and not speech.voiced:
                 break
-
-    if not has_speech:
-        return np.empty(0, dtype=np.float32)
-    return np.concatenate(chunks)[:max_samples]
+    return np.empty(0, dtype=np.float32)
 
 
 if __name__ == "__main__":

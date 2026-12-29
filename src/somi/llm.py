@@ -1,5 +1,7 @@
 """LLM client for Somi - three way backend via OpenAI-compatible HTTP."""
 
+from contextlib import contextmanager, nullcontext
+
 from openai import OpenAI
 
 from somi import settings
@@ -35,16 +37,63 @@ SYSTEM_PROMPT = (
 )
 
 
-def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> str:
-    client = client or get_llm_client()
-    model = settings.get("llm", "model")
-
+def _messages(text, use_history):
     user = {"role": "user", "content": text}
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     if use_history:
         messages.extend(_history)
     messages.append(user)
 
+    return messages
+
+
+def _remember(user, reply, use_history):
+    if use_history:
+        # Commit only completed turns, keeping the first role after system a user.
+        _history.extend([user, {"role": "assistant", "content": reply}])
+        del _history[:-2 * MAX_HISTORY_TURNS]
+
+
+@contextmanager
+def stream_chat(text, client=None, use_history=True):
+    """Commit only when the caller finishes consuming and playing the reply."""
+    messages = _messages(text, use_history)
+    parts = []
+    finished = False
+
+    def content(stream):
+        nonlocal finished
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            token = choice.delta.content if choice.delta else None
+            if token:
+                parts.append(token)
+                yield token
+            if choice.finish_reason:
+                if choice.finish_reason != "stop":
+                    raise ChatError("Incomplete completion.")
+                finished = True
+                break
+        if not finished or not "".join(parts).strip():
+            raise ChatError("Missing or empty completion.")
+
+    with (nullcontext(client) if client is not None else get_llm_client()) as api:
+        with api.chat.completions.create(
+            model=settings.get("llm", "model"), messages=messages, stream=True
+        ) as stream:
+            yield content(stream)
+    reply = "".join(parts)
+    if finished and any(ch.isalnum() for ch in reply):
+        _remember(messages[-1], reply, use_history)
+
+
+def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> str:
+    client = client or get_llm_client()
+    model = settings.get("llm", "model")
+
+    messages = _messages(text, use_history)
     response = client.chat.completions.create(model=model, messages=messages)
     if not response.choices or not response.choices[0].message:
         raise ChatError("No completion returned.")
@@ -52,11 +101,7 @@ def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> s
     if not isinstance(reply, str) or not reply.strip():
         raise ChatError("Empty completion returned.")
 
-    if use_history:
-        # Commit only completed turns, keeping the first role after system a user.
-        _history.extend([user, {"role": "assistant", "content": reply}])
-        del _history[:-2 * MAX_HISTORY_TURNS]
-
+    _remember(messages[-1], reply, use_history)
     return reply
 
 

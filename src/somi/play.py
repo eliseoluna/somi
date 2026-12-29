@@ -7,6 +7,17 @@ import sounddevice as sd
 import soundfile as sf
 from scipy.signal import resample_poly
 
+from somi import settings
+from somi.capture import Utterance, microphone, read_frame
+
+
+class Interrupted(Exception):
+    """A replacement utterance captured while the assistant was speaking."""
+
+    def __init__(self, audio):
+        super().__init__("Speech interrupted")
+        self.audio = audio
+
 
 def _device_sample_rate() -> int | None:
     """Best-effort device sample rate; None if underterminable."""
@@ -14,6 +25,7 @@ def _device_sample_rate() -> int | None:
         return int(sd.query_devices(kind="output")["default_samplerate"])
     except Exception:
         return None
+
 
 def play(wav_bytes: bytes, sample_rate: int) -> None:
     audio, _ = sf.read(io.BytesIO(wav_bytes), dtype="float32")
@@ -29,5 +41,20 @@ def play(wav_bytes: bytes, sample_rate: int) -> None:
         audio = audio.astype(np.float32)
         sample_rate = device_rate
 
-    sd.play(audio, samplerate=sample_rate, blocksize=4096, latency="high")
-    sd.wait()
+    if settings.get("audio", "interruptible").lower() != "true":
+        sd.play(audio, samplerate=sample_rate, blocksize=4096, latency="high")
+        sd.wait()
+        return
+
+    speech = Utterance(onset_frames=5, threshold=0.75)
+    with microphone() as stream:
+        sd.play(audio, samplerate=sample_rate, blocksize=4096, latency="high")
+        output = sd.get_stream()
+        try:
+            while output.active:
+                speech.feed(read_frame(stream))
+                if speech.frames:
+                    output.abort()
+                    raise Interrupted(speech.finish(stream))
+        finally:
+            sd.stop()

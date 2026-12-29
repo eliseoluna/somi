@@ -29,3 +29,7 @@ context = 8192
 [audio]
 # Exact microphone name. Leave empty to follow the system default.
 input_device = ""
+# Use headphones to avoid detecting the assistant through speakers.
+interruptible = true
+# Seconds to wait for another question after a spoken reply. Zero disables.
+follow_up_sec = 5

@@ -45,3 +45,20 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(len(llm._history), 2)
         llm.clear_history()
         self.assertFalse(llm._history)
+
+    def test_stream_requires_stop_and_successful_playback(self):
+        from contextlib import nullcontext
+        token = Mock(delta=Mock(content="Answer"), finish_reason=None)
+        stop = Mock(delta=Mock(content=None), finish_reason="stop")
+        chunks = [Mock(choices=[]), Mock(choices=[token])]
+        self.create.side_effect = lambda **kw: nullcontext(iter(chunks))
+        with self.assertRaises(llm.ChatError), llm.stream_chat("ask", self.client) as reply:
+            list(reply)
+        chunks.append(Mock(choices=[stop]))
+        with self.assertRaises(RuntimeError), llm.stream_chat("ask", self.client) as reply:
+            list(reply)
+            raise RuntimeError("playback failed")
+        self.assertFalse(llm._history)
+        with llm.stream_chat("ask", self.client) as reply:
+            self.assertEqual(list(reply), ["Answer"])
+        self.assertEqual([m["content"] for m in llm._history], ["ask", "Answer"])

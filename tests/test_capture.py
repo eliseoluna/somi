@@ -8,7 +8,10 @@ from somi import capture
 
 class CaptureTests(unittest.TestCase):
     def record(self, levels, **options):
-        with patch.object(capture.sd, "RawInputStream") as stream:
+        with (
+            patch.object(capture, "VoiceDetector", return_value=lambda x: float(x[0] > 0)),
+            patch.object(capture.sd, "RawInputStream") as stream,
+        ):
             read = stream.return_value.__enter__.return_value.read
             read.side_effect = (
                 (np.full(capture.FRAME, level, dtype=np.int16).tobytes(), False)
@@ -24,11 +27,26 @@ class CaptureTests(unittest.TestCase):
 
     def test_speech_at_deadline_and_short_pause(self):
         reads, audio = self.record(
-            [0, 3000, 0, 3000, 0, 0, 3000], start_timeout_sec=.064, silence_sec=.064
+            [0, 3000, 3000, 3000, 0, 3000, 0, 0], start_timeout_sec=.064, silence_sec=.064
         )
-        self.assertEqual(reads, 6)
-        self.assertEqual(audio.size, 6 * capture.FRAME)
+        self.assertEqual(reads, 8)
+        self.assertEqual(audio.size, 8 * capture.FRAME)
 
     def test_continuous_speech_is_capped(self):
         _, audio = self.record([3000] * 4, max_sec=.1)
         self.assertEqual(audio.size, 1600)
+
+    def test_isolated_burst_does_not_start_capture(self):
+        _, audio = self.record([0, 3000, 3000, 0], start_timeout_sec=.128)
+        self.assertFalse(audio.size)
+
+    def test_bounded_preroll(self):
+        _, audio = self.record([0] * 50 + [3000] * 3 + [0], silence_sec=.032)
+        self.assertEqual(audio.size, 11 * capture.FRAME)
+
+    def test_bundled_model_rejects_loud_noise(self):
+        detector = capture.VoiceDetector()
+        rng = np.random.default_rng(42)
+        for _ in range(20):
+            frame = rng.normal(0, .12, capture.FRAME).astype(np.float32)
+            self.assertLess(detector(frame), .5)
