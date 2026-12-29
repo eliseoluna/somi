@@ -1,4 +1,6 @@
-""""Wake word detection for Somi using openWakeWord."""
+"""Wake word detection for Somi using openWakeWord."""
+
+from functools import lru_cache
 
 import numpy as np
 import sounddevice as sd
@@ -8,6 +10,15 @@ from somi import settings
 
 FRAME = 1280        # 80ms at 16kHz - openWakeWord's native frame size
 THRESHOLD = 0.5
+
+
+@lru_cache(maxsize=1)
+def _get_model(wake_word: str) -> Model:
+    return Model(
+        wakeword_models=[wake_word],
+        inference_framework="onnx",
+    )
+
 
 def listen_for_wake_word(
         wake_word: str | None = None,
@@ -25,11 +36,8 @@ def listen_for_wake_word(
     if wake_word is None:
         wake_word = settings.get("wake", "word")
 
-    model = Model(
-        wakeword_models=[wake_word],
-        inference_framework="onnx",
-    )
-
+    model = _get_model(wake_word)
+    model.reset()  # Discard prior audio and predictions between turns.
     prediction_key = next(iter(model.models))
 
     stream = sd.RawInputStream(
@@ -39,7 +47,6 @@ def listen_for_wake_word(
         blocksize=FRAME,
     )
 
-    print("Listening for wake word...")
 
     with stream:
         while True:
@@ -50,7 +57,6 @@ def listen_for_wake_word(
             score = prediction[prediction_key]
 
             if score >= threshold:
-                print(f"Wake word detected! (score {score:.2f})")
                 return
 
 # Test block

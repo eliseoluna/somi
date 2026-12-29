@@ -1,42 +1,93 @@
-"""Somi orchestrator - wake word -> listen -> think -> speak loop."""
+"""Coordinate the wake, capture, conversation and playback stages."""
 
+import json
+import logging
 import re
+from time import perf_counter
+
+import httpx
+import sounddevice as sd
+from openai import OpenAIError
 
 from somi.capture import record_until_silence
-from somi.llm import chat
+from somi.llm import ChatError, chat
+from somi.play import play
 from somi.stt import transcribe
 from somi.tts import get_tts_backend
-from somi.play import play
+from somi.tts.base import TTSEngine
 from somi.wake import listen_for_wake_word
+
+logger = logging.getLogger(__name__)
+
+
+class EventFormatter(logging.Formatter):
+    """Restrict console events to operational fields, excluding conversation data."""
+
+    def format(self, record):
+        event = {
+            "time": self.formatTime(record),
+            "level": record.levelname,
+            "event": record.getMessage(),
+        }
+        for key in ("stage", "error", "status", "elapsed_ms"):
+            value = getattr(record, key, None)
+            if value is not None:
+                event[key] = value
+        return json.dumps(event)
+
 
 def sanitize_for_speech(text: str) -> str:
     text = re.sub(r"[^\w\s.,!?;:'\"\-]", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def run_turn(tts: TTSEngine) -> None:
+    start = perf_counter()
+    stage = "capture"
+    try:
+        audio = record_until_silence()
+        if not audio.size:
+            logger.info("no_speech")
+            return
+        stage = "transcription"
+        text = transcribe(audio).strip()
+        if not text:
+            logger.info("empty_transcript")
+            return
+        stage = "chat"
+        response = sanitize_for_speech(chat(text))
+        if not response:
+            logger.info("no_speakable_reply")
+            return
+        stage = "synthesis"
+        wav, rate = tts.synthesize(response)
+        stage = "playback"
+        play(wav, rate)
+    except (OpenAIError, ChatError, httpx.HTTPError, sd.PortAudioError) as exc:
+        logger.warning("turn_failed", extra={
+            "stage": stage,
+            "error": type(exc).__name__,
+            "status": getattr(exc, "status_code", None),
+        })
+        return
+    logger.info("turn_complete", extra={"elapsed_ms": round((perf_counter() - start) * 1000)})
 
 
 def main() -> None:
-    # get_tts_backend() only imports the module - the model itself loads
-    # lazily on first synthesize() call, so idle Somi uses near-zero resources.
+    handler = logging.StreamHandler()
+    handler.setFormatter(EventFormatter())
+    logger.handlers = [handler]
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
     tts = get_tts_backend()
-    print("Ready. Say the wake word.")
-
-    while True:
-        # SLEEP - wait for wake word; STT/TTS models unloaded until first use
-        listen_for_wake_word()          # defaults to "hey_jarvis", no key needed
-
-        # LISTEN
-        audio = record_until_silence()
-
-        # THINK
-        text = transcribe(audio)            # loads whipser on first use
-        print(f"heard: {text}")
-        response = sanitize_for_speech(chat(text))
-        print(f"response: {response}")
-
-        # SPEAK
-        wav_bytes, sample_rate = tts.synthesize(response)   # loads Kokoro on first use
-        play(wav_bytes, sample_rate)
+    try:
+        while True:
+            logger.info("listening_for_wake_word")
+            listen_for_wake_word()
+            logger.info("recording")
+            run_turn(tts)
+    except KeyboardInterrupt:
+        logger.info("stopped")
 
 
 if __name__ == "__main__":

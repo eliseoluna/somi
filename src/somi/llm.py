@@ -4,26 +4,27 @@ from openai import OpenAI
 
 from somi import settings
 
-DEFAULT_MODEL = "Qwen3.6-27B-Q4_K_M.gguf"
-
 # Conversation history: a list of {"role", "content"} dicts.
 _history: list[dict] = []
-MAX_HISTORY_MESSAGES = 10   # ~5 exchanges, keeps context small
+MAX_HISTORY_TURNS = 5
+
 
 def get_llm_client() -> OpenAI:
     backend = settings.get("llm", "backend")
 
-    if backend == "api":
-        return OpenAI(
-            base_url=settings.get("llm", "base_url"),
-            api_key=settings.get("llm", "api_key"),
-        )
-
-    # local and desktop both use llama-server (no key needed)
+    key = settings.get("llm", "api_key") if backend == "api" else "not-needed"
+    if not key.strip():
+        raise ChatError("Set SOMI_LLM_API_KEY before starting Somi.")
     return OpenAI(
         base_url=settings.get("llm", "base_url"),
-        api_key="not-needed",   # llama-server ignores it, but openai lib wants one
+        api_key=key,
+        timeout=30.0,
+        max_retries=0,
     )
+
+
+class ChatError(Exception):
+    """A configuration or response problem safe to describe in the console."""
 
 
 SYSTEM_PROMPT = (
@@ -38,20 +39,23 @@ def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> s
     client = client or get_llm_client()
     model = settings.get("llm", "model")
 
+    user = {"role": "user", "content": text}
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     if use_history:
-        _history.append({"role": "user", "content": text})
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}] + _history[-MAX_HISTORY_MESSAGES:]
-    else:
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": text},
-        ]
+        messages.extend(_history)
+    messages.append(user)
 
     response = client.chat.completions.create(model=model, messages=messages)
+    if not response.choices or not response.choices[0].message:
+        raise ChatError("No completion returned.")
     reply = response.choices[0].message.content
+    if not isinstance(reply, str) or not reply.strip():
+        raise ChatError("Empty completion returned.")
 
     if use_history:
-        _history.append({"role": "assistant", "content": reply})
+        # Commit only completed turns, keeping the first role after system a user.
+        _history.extend([user, {"role": "assistant", "content": reply}])
+        del _history[:-2 * MAX_HISTORY_TURNS]
 
     return reply
 

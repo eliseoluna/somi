@@ -12,6 +12,7 @@ cd "$SCRIPT_DIR"
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 SOMI_CONFIG_DIR="$CONFIG_HOME/somi"
+WAKE_DIR="$SOMI_CONFIG_DIR/wake"
 KOKORO_DIR="$SOMI_CONFIG_DIR/kokoro"
 CONFIG_FILE="$SOMI_CONFIG_DIR/config.toml"
 
@@ -85,7 +86,8 @@ echo "✓ $(uv --version)"
 echo
 echo "-> Setting up SOMI Python environment..."
 
-uv sync
+uv sync --locked
+uv run --no-sync python setup_models.py --wake-only
 
 echo "✓ Python environment is ready."
 
