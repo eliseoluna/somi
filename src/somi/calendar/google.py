@@ -83,13 +83,16 @@ def _page(client, headers, params):
 
 
 class GoogleCalendar:
+    def __init__(self, *, include_titles: bool = True):
+        self.fields = FIELDS if include_titles else FIELDS.replace("summary,", "")
+
     def events(self, window: TimeRange) -> tuple[Event, ...]:
         # The API ignores fractional seconds. Round outwards, then filter locally.
         end = window.end
         if end.microsecond:
             end += timedelta(microseconds=1000000 - end.microsecond)
         params = dict(timeMin=window.start.replace(microsecond=0).isoformat(),
-                      timeMax=end.isoformat(), singleEvents="true", fields=FIELDS)
+                      timeMax=end.isoformat(), singleEvents="true", fields=self.fields)
         events = []
         seen = set()
         try:

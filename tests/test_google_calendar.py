@@ -156,6 +156,11 @@ class GoogleTests(unittest.TestCase):
         with self.assertRaises(CalendarUnavailable):
             google.GoogleCalendar().events(WINDOW)
 
+    def test_availability_omits_titles_from_google_request(self):
+        self.pages = [dict(timeZone="UTC", items=[])]
+        self.assertEqual(google.GoogleCalendar(include_titles=False).events(WINDOW), ())
+        self.assertNotIn("summary", self.requests[1].url.params["fields"])
+
     def test_repeated_page_token(self):
         self.pages = [dict(timeZone="UTC", items=[], nextPageToken="next")] * 2
         with self.assertRaises(CalendarUnavailable):

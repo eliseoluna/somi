@@ -330,14 +330,19 @@ restricted field list. Status requests only the time zone. Disconnect removes
 the credential locally and attempts Google revocation. The same controls
 belong in the unified Somi desktop application.
 
-1. Handle schedule, next-event and free/busy queries locally where possible.
-   Use busy intervals for availability. Keep event titles, descriptions,
-   locations and attendees out of cloud context and saved chats by default.
-2. Add creating and editing events after the main window can preview changes.
-   Request write access separately. Require confirmation of the calendar,
-   event, date, time zone and affected recurrence before each write. Make
-   attendee notifications and deletions explicit. Enforce this in the core
-   for voice and graphical commands alike.
+The voice loop checks for calendar commands after timers and reminders and
+before entering chat. Recognized commands use fixed English patterns, never
+model-generated calls. The pipeline reader fetches events on demand. A
+completed spoken reply leaves only the query type, day, period and duration
+for follow-ups in the current wake session. A topic change clears that state.
+Calendar turns bypass chat history and developer transcripts. Remote speech
+blocks calendar reads. Availability requests exclude titles at the API level.
+
+Add creating and editing events after the main window can preview changes.
+Request write access separately. Require confirmation of the calendar,
+event, date, time zone and affected recurrence before each write. Make
+attendee notifications and deletions explicit. Enforce this in the core
+for voice and graphical commands alike.
 
 ## Longer-term proposals
 

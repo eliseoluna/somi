@@ -13,6 +13,7 @@ import soundfile as sf
 from openai import OpenAIError
 
 from somi import dev, settings
+from somi.calendar.voice import VoiceCalendar
 from somi.capture import microphone, record_until_silence
 from somi.devices import configure_input, recover_input
 from somi.llm import ChatError, stream_chat
@@ -49,7 +50,8 @@ def is_stop_command(text: str) -> bool:
     return words in {"stop", "never mind", "nevermind", "go to sleep"}
 
 
-def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False, reminders=None) -> bool:
+def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False, reminders=None, calendar=None) -> bool:
+    calendar = calendar or VoiceCalendar()
     audio = None
     start = None
     if first:
@@ -62,7 +64,7 @@ def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False, reminders=No
             )
     while True:
         try:
-            return _respond(tts, audio, start_timeout_sec, start, reminders)
+            return _respond(tts, audio, start_timeout_sec, start, reminders, calendar)
         except Interrupted as interruption:
             dev.show("Turn", "interrupted")
             logger.info("interrupted")
@@ -80,7 +82,7 @@ def _failed(stage, error):
     return False
 
 
-def _respond(tts, audio, start_timeout_sec, start=None, reminders=None):
+def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
     if start is None:
         start = perf_counter()
     stage = "capture"
@@ -100,7 +102,6 @@ def _respond(tts, audio, start_timeout_sec, start=None, reminders=None):
         if not text:
             logger.info("empty_transcript")
             return False
-        dev.show("You", text)
         if is_stop_command(text):
             if reminders:
                 reminders.commands.pending = None
@@ -110,10 +111,17 @@ def _respond(tts, audio, start_timeout_sec, start=None, reminders=None):
         # A scheduling command is executed once on the foreground thread.
         # Never give the provider or a cancelled stream access to the schedule.
         reply = reminders.handle(text) if reminders else None
-        if reply:
-            dev.show("Route", "local schedule")
+        query = calendar.route(text) if not reply else None
         stage = "chat"
-        response = nullcontext([reply]) if reply else stream_chat(text)
+        if query:
+            dev.show("Route", "local calendar")
+            response = nullcontext(calendar.chunks(query, tts))
+        else:
+            calendar.previous = None
+            dev.show("You", text)
+            if reply:
+                dev.show("Route", "local schedule")
+            response = nullcontext([reply]) if reply else stream_chat(text)
         spoke = False
         try:
             with response as chunks, monitor_response() as listen:
@@ -127,6 +135,8 @@ def _respond(tts, audio, start_timeout_sec, start=None, reminders=None):
         if not spoke:
             logger.info("no_speakable_reply")
             return False
+        if query and query.kind != "help":
+            calendar.previous = query
     except PipelineError as failure:
         # Leave the chat context before handling failures so history rolls back.
         return _failed(failure.stage, failure.error)
@@ -154,7 +164,8 @@ def _deliver(tts, reminders):
 
 
 def conversation(tts, follow_up_sec, *, wait_for_wake=False, reminders=None):
-    completed = run_turn(tts, first=wait_for_wake, reminders=reminders)
+    calendar = VoiceCalendar()
+    completed = run_turn(tts, first=wait_for_wake, reminders=reminders, calendar=calendar)
     while completed and follow_up_sec:
         timeout = follow_up_sec
         if reminders:
@@ -163,7 +174,7 @@ def conversation(tts, follow_up_sec, *, wait_for_wake=False, reminders=None):
             if timeout <= 0:
                 break
         logger.info("listening_for_follow_up")
-        completed = run_turn(tts, timeout, reminders=reminders)
+        completed = run_turn(tts, timeout, reminders=reminders, calendar=calendar)
 
 
 def main() -> None:

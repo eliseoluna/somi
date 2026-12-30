@@ -83,9 +83,11 @@ Keep live device and wake validation tracked separately under Phase 2.5.
   Test overlaps, all-day events, recurrence and time zones with synthetic data.
 - [x] 3.3.5B. Connect [Google Calendar](README.md#google-calendar-on-windows)
   with read-only OAuth, Windows Credential Manager, status and disconnect commands.
-  Live sign-in, primary calendar reads and revocation still need verification.
-- [ ] 3.3.5C. Answer schedule, next-event and availability questions. Verify
-  follow-ups and privacy filtering before connecting calendar views.
+  Live sign-in, refresh and a primary calendar availability read verified.
+  Live revocation remains untested.
+- [x] 3.3.5C. Answer [calendar questions](README.md#ask-about-your-calendar)
+  with local voice routing, date follow-ups and privacy filtering.
+  Validate live EarPods input and playback before connecting calendar views.
 - [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.
 
 ### Desktop application

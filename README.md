@@ -46,9 +46,8 @@ If setup reports a checksum mismatch, inspect the named file. Move it aside befo
 
 ### Google Calendar on Windows
 
-Calendar access is optional. Somi currently supports connecting, checking
-and disconnecting one Google account. Calendar questions by voice are
-planned for 3.3.5C. Normal voice startup does not contact Google Calendar.
+Calendar access is optional. Somi reads one Google account's primary calendar
+on request. Normal voice startup does not contact Google Calendar.
 
 1. Create a **dedicated Somi project** in [Google Cloud](https://console.cloud.google.com/)
    and enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
@@ -75,6 +74,33 @@ Run `.\Run-Somi.cmd --calendar disconnect` before switching accounts.
 This removes the saved Windows credential and requests revocation at Google.
 If offline or revocation fails, [remove access manually](https://myaccount.google.com/connections).
 The DeepSeek key is independent. These commands exit without starting speech.
+
+#### Ask about your calendar
+
+Use local Kokoro speech and tools mode `auto`, `enabled` or `local`. After
+“Hey Somi”, try these questions.
+
+| Say | What Somi checks |
+| --- | --- |
+| “What's on my calendar today?” | Up to four events and a count of any others |
+| “When's my next appointment?” | The next event starting in the next 30 calendar days |
+| “Am I free tomorrow afternoon?” | Up to three openings without reading titles |
+| “What about Friday?” | The same question for Friday afternoon during this conversation |
+| “Find me a free hour this week.” | The first available hour from 9 AM to 5 PM, including weekends |
+
+Times use the computer's local clock. Weeks start Monday. Morning means
+6 AM to noon, afternoon noon to 6 PM and evening 6 to 10 PM. A period
+overrides the default 9 AM to 5 PM slot search. Availability starts no
+earlier than now. Slot suggestions do not reserve time. The next event can
+be any calendar entry, including an all-day event. Exact-time questions
+and creating or modifying appointments are not supported yet.
+
+Recognized calendar requests bypass the language model and saved history.
+Developer mode shows the route without the question or reply. Remote speech
+disables calendar reads. Availability requests omit titles. Schedule and
+next-event answers speak titles aloud, so consider who can hear them.
+The local parser recognizes specific English phrases. Other wording may go
+to your configured language model. Use the examples without personal details.
 
 ### Time, dates and calculations
 
