@@ -10,7 +10,24 @@ Somi listens for “Hey Somi”, transcribes speech with Whisper, requests a rep
 
 With the default Windows setup, audio processing stays local. DeepSeek receives the transcript and up to five previous exchanges. API usage may incur charges. Conversation history is held in memory until the process exits. Console events omit conversation text.
 
-Edit `%USERPROFILE%\.config\somi\config.toml` to change providers. See `config.example.toml` for local server options. `SOMI_CONFIG` overrides the file path. A provider-specific key should only be used with its intended endpoint.
+### Configuration and upgrades
+
+Windows setup creates a DeepSeek config. Linux setup and the built-in local
+server defaults use `127.0.0.1` on ports 8080 (LLM) and 8081 (remote speech).
+For a separate LAN server, set the appropriate URLs in your config. Existing
+configs keep their URLs. Check them before starting Somi on a new network.
+
+Setup and runtime use the same directory for `config.toml`, the bundled wake
+detector and Kokoro. The default is `%USERPROFILE%\.config\somi` on Windows
+and `~/.config/somi` on Linux. An absolute `XDG_CONFIG_HOME` moves that root
+to `$XDG_CONFIG_HOME/somi`. Relative values are ignored. `SOMI_CONFIG` selects
+only the config file. Explicit model paths in an existing config still win.
+Setup prints the config path and leaves existing settings intact.
+
+Run `setup.cmd` or `./setup.sh` to apply the smaller desktop dependency set
+and verify model files. The optional Qwen speech server has its own environment.
+Both installers use `setup_models.py` to check SHA-256 hashes for Kokoro and
+openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
 
@@ -35,6 +52,18 @@ seconds. Reconnect it and say "Hey Somi" again. An audio failure ends the
 current turn. Somi keeps existing history and returns to wake detection
 after the input is available. Press Ctrl+C to quit while waiting. Set
 `input_device = ""` to follow the system default. Playback uses the default output.
+
+### Transcription and speech
+
+Whisper defaults to English for short commands. Set `language = "auto"` in
+the `[stt]` section of your config to restore automatic detection, or supply
+a Whisper language code. `SOMI_STT_LANGUAGE` overrides that setting. This
+only affects transcription. The prompt and speech formatting use English.
+
+Somi expands dollar amounts, percentages, temperatures and common arithmetic
+operators for playback. History keeps the original reply. If transcription,
+synthesis or audio decoding fails, check the logged stage and error type.
+A failed turn returns to wake detection.
 
 ### Speaking with Somi
 
@@ -139,4 +168,4 @@ detector scored 15/36 and 15/108. On separate phrases the candidate detected
 three "I think so" clips. The bundled detector scored 5/6 and 2/30. These are
 small synthetic checks. Keep the bundled detector as the default.
 
-For Linux, see `setup.sh` and review the local server defaults before running `uv run somi`. See [DESIGN.md](DESIGN.md) for architecture and [server/README.md](server/README.md) for the optional remote speech server.
+For Linux, see `setup.sh` and install PortAudio and curl, then check your local server settings before running `uv run somi`. See [DESIGN.md](DESIGN.md) for architecture and [server/README.md](server/README.md) for the optional remote speech server.

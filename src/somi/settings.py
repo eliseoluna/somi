@@ -5,7 +5,7 @@ Precedence (highest first):
     2. config.toml
     3. built-in default
 
-The config file lives at ~/.config/somi/config.toml (XDG), override with
+The config file lives under the XDG config directory. Override its path with
 SOMI_CONFIG. The file is machine-specific and stays out of git; see
 config.example.toml for the documented template.
 """
@@ -16,23 +16,20 @@ from pathlib import Path
 
 DEFAULTS = {
     "audio": {"input_device": "", "interruptible": True, "follow_up_sec": 5},
+    "stt": {"language": "en"},
     "llm": {
         "backend": "local",                         # local | api | desktop
-        "base_url": "http://10.0.0.215:8080/v1",
+        "base_url": "http://127.0.0.1:8080/v1",
         "api_key": "",
         "model": "Qwen3.6-27B-Q4_K_M.gguf",
     },
     "tts": {
         "backend": "kokoro",                        # kokoro | remote
-        "url": "http://10.0.0.215:8081/v1/audio/speech",
-        "kokoro_model": "~/.config/somi/kokoro/kokoro-v1.0.onnx",
-        "kokoro_voices": "~/.config/somi/kokoro/voices-v1.0.bin",
+        "url": "http://127.0.0.1:8081/v1/audio/speech",
         "voice": "af_heart",
         "lang": "en-us",
     },
-    "wake": {
-        "word": "~/.config/somi/wake/hey_somi.onnx",
-    },
+    "wake": {},
     "service": {
         "llama_server_bin": "llama-server",
         "model_path": "",
@@ -40,27 +37,43 @@ DEFAULTS = {
     }
 }
 
-def _config_path() -> Path:
+
+def config_dir() -> Path:
+    """Common root for managed models, configuration and service state."""
+    base = Path(os.getenv("XDG_CONFIG_HOME") or ".")
+    if not base.is_absolute():
+        base = Path.home() / ".config"
+    return base / "somi"
+
+
+def config_path() -> Path:
     env = os.getenv("SOMI_CONFIG")
     if env:
-        return Path(env)
-    return Path.home() / ".config" / "somi" / "config.toml"
+        return Path(env).expanduser()
+    return config_dir() / "config.toml"
+
 
 def _load_toml() -> dict:
-    path = _config_path()
+    path = config_path()
     if not path.exists():
         return {}
     with open(path, "rb") as f:
         return tomllib.load(f)
 
+
 def load() -> dict:
     """Return the merged config: defaults overlaid with config.toml values."""
     data = {section: dict(values) for section, values in DEFAULTS.items()}
+    home = config_dir()
+    data["tts"]["kokoro_model"] = str(home / "kokoro/kokoro-v1.0.onnx")
+    data["tts"]["kokoro_voices"] = str(home / "kokoro/voices-v1.0.bin")
+    data["wake"]["word"] = str(home / "wake/hey_somi.onnx")
     toml = _load_toml()
     for section, values in toml.items():
         if section in data:
             data[section].update(values)
     return data
+
 
 def get(section: str, key: str) -> str:
     """Resolve one setting: env var > config.toml > default."""

@@ -236,3 +236,24 @@ class TurnTests(unittest.TestCase):
         self.assertGreaterEqual(event["first_audio_ms"], event["transcription_ms"])
         self.assertNotIn("sensitive", str(event))
         self.assertNotIn("hello", str(event))
+
+    def test_model_failures_are_private_and_next_turn_succeeds(self):
+        self.transcribe.side_effect = [RuntimeError("private"), "hello", "again"]
+        self.stream_chat.side_effect = [nullcontext(["First."]), nullcontext(["Second."])]
+        self.tts.synthesize.side_effect = [ValueError("private"), (b"ok", 24000)]
+        with self.assertLogs(main.logger, "WARNING") as logs:
+            self.assertFalse(main.run_turn(self.tts))
+            self.assertFalse(main.run_turn(self.tts))
+            self.assertTrue(main.run_turn(self.tts))
+        self.assertEqual([r.stage for r in logs.records], ["transcription", "synthesis"])
+        self.assertNotIn("private", str(logs.output))
+        self.play.assert_called_once_with(b"ok", 24000)
+
+    def test_invalid_remote_audio_returns_to_wake(self):
+        from somi.play import play
+        self.stream_chat.return_value = nullcontext(["Response."])
+        self.play.side_effect = play
+        with self.assertLogs(main.logger, "WARNING") as logs:
+            self.assertFalse(main.run_turn(self.tts))
+        self.assertEqual(logs.records[0].stage, "playback")
+        self.assertEqual(logs.records[0].error, "LibsndfileError")

@@ -1,11 +1,11 @@
 """Bounded, ordered speech pipeline. Only the caller touches playback."""
 
-import re
 from queue import Empty, Full, Queue
 from threading import Event, Lock, Thread
 from time import perf_counter
 
 from somi.sentences import split_ready, split_sentences
+from somi.speech_normalizer import clean_chunk, normalize_sentence
 
 # A cancelled native synthesis call may still be returning on the previous turn.
 _engine_lock = Lock()
@@ -22,11 +22,11 @@ def spoken_sentences(chunks):
     # Retain the last fragment until lookahead resolves decimals and initials.
     pending = ""
     for chunk in chunks:
-        pending += re.sub(r"[^\w\s.,!?;:'\"\-]", " ", chunk)
+        pending += clean_chunk(chunk)
         if any(mark in pending for mark in ".!?"):
             ready, pending = split_ready(pending)
-            yield from ready
-    yield from split_sentences(pending)
+            yield from map(normalize_sentence, ready)
+    yield from map(normalize_sentence, split_sentences(pending))
 
 
 def speak(chunks, tts, play, listen, timings, captured):

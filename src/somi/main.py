@@ -7,6 +7,7 @@ from time import perf_counter
 
 import httpx
 import sounddevice as sd
+import soundfile as sf
 from openai import OpenAIError
 
 from somi import settings
@@ -55,6 +56,15 @@ def run_turn(tts: TTSEngine, start_timeout_sec=4.0) -> bool:
             audio = interruption.audio
 
 
+def _failed(stage, error):
+    logger.warning("turn_failed", extra={
+        "stage": stage,
+        "error": type(error).__name__,
+        "status": getattr(error, "status_code", None),
+    })
+    return False
+
+
 def _respond(tts, audio, start_timeout_sec):
     start = perf_counter()
     stage = "capture"
@@ -66,7 +76,10 @@ def _respond(tts, audio, start_timeout_sec):
             return False
         stage = "transcription"
         captured = perf_counter()
-        text = transcribe(audio).strip()
+        try:
+            text = transcribe(audio).strip()
+        except (RuntimeError, ValueError, OSError) as exc:
+            return _failed(stage, exc)
         timings = {"transcription_ms": round((perf_counter() - captured) * 1000)}
         if not text:
             logger.info("empty_transcript")
@@ -77,21 +90,15 @@ def _respond(tts, audio, start_timeout_sec):
         stage = "chat"
         with stream_chat(text) as chunks, monitor_response() as listen:
             stage = "playback"
-            try:
-                spoke = speak(chunks, tts, play, listen, timings, captured)
-            except PipelineError as failure:
-                stage = failure.stage
-                raise failure.error
+            spoke = speak(chunks, tts, play, listen, timings, captured)
         if not spoke:
             logger.info("no_speakable_reply")
             return False
-    except (OpenAIError, ChatError, httpx.HTTPError, json.JSONDecodeError) as exc:
-        logger.warning("turn_failed", extra={
-            "stage": stage,
-            "error": type(exc).__name__,
-            "status": getattr(exc, "status_code", None),
-        })
-        return False
+    except PipelineError as failure:
+        # Leave the chat context before handling failures so history rolls back.
+        return _failed(failure.stage, failure.error)
+    except (OpenAIError, ChatError, httpx.HTTPError, json.JSONDecodeError, sf.SoundFileError) as exc:
+        return _failed(stage, exc)
     timings["elapsed_ms"] = round((perf_counter() - start) * 1000)
     logger.info("turn_complete", extra=timings)
     return True

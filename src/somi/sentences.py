@@ -1,5 +1,7 @@
 """Sentence splitting for speech playback."""
 
+import re
+
 _ENDINGS = ".!?…"
 _CLOSERS = "\"')]}»”’"
 _OPENERS = "\"'“‘([{«"
@@ -45,6 +47,8 @@ def _is_abbrev(s: str, dot: int, after: int) -> bool:
     nxt = _next_char(s, after)
     if low in _CONTEXT_ABBREV:
         return not nxt.isupper()
+    if low in {"c.", "f."} and re.search(r"\d\s*(?:\xb0|degrees?\s+)\s*$", s[:dot - 1], re.I):
+        return False
     if len(token) == 2 and token[0].isupper():  # single-letter initial
         return nxt.isupper()
     if "." in token[:-1]:  # dotted abbreviation such as U.S.A. or Ph.D.

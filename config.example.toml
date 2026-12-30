@@ -1,23 +1,28 @@
 # Somi configuration template.
-# Copy to ~/.config/somi/config.toml and edit. All values optional -
+# Copy to the Somi config directory and edit. All values optional -
 # anything missing falls back to the built-in default in settings.py
 
 [llm]
 backend = "local"        # local | api | desktop
-base_url = "http://10.0.0.215:8080/v1"
+base_url = "http://127.0.0.1:8080/v1"
 api_key = ""            # only for backend = "api"
 model = "Qwen3.6-27B-Q4_K_M.gguf"
 
+[stt]
+# Whisper language code. Set to "auto" for detection on each utterance.
+language = "en"
+
 [tts]
 backend = "kokoro"      # kokoro | remote
-url = "http://10.0.0.215:8081/v1/audio/speech"
-kokoro_model = "~/.config/somi/kokoro/kokoro-v1.0.onnx"
-kokoro_voices = "~/.config/somi/kokoro/voices-v1.0.bin"
+url = "http://127.0.0.1:8081/v1/audio/speech"
+# Model paths follow XDG_CONFIG_HOME unless explicitly set.
+# kokoro_model = "~/.config/somi/kokoro/kokoro-v1.0.onnx"
+# kokoro_voices = "~/.config/somi/kokoro/voices-v1.0.bin"
 voice = "af_heart"
 lang = "en-us"
 
 [wake]
-word = "~/.config/somi/wake/hey_somi.onnx"
+# word = "~/.config/somi/wake/hey_somi.onnx"
 
 [service]
 # Used by service.py to start/stop a local llama-server for the "desktop"

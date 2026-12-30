@@ -67,3 +67,21 @@ class MicrophoneTests(unittest.TestCase):
         with self.assertRaises(sd.PortAudioError):
             devices.configure_input()
         self.check.assert_not_called()
+
+
+class EntryPointTests(unittest.TestCase):
+    def test_console_script_configures_credentials_before_listening(self):
+        import tomllib
+        from pathlib import Path
+
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        script = tomllib.loads(project.read_text())["project"]["scripts"]["somi"]
+        self.assertEqual(script, "somi.launch:main")
+        events = []
+        with (
+            patch("sys.argv", ["somi"]),
+            patch.object(launch, "configure_key", side_effect=lambda: events.append("key")),
+            patch("somi.main.main", side_effect=lambda: events.append("listen")),
+        ):
+            launch.main()
+        self.assertEqual(events, ["key", "listen"])

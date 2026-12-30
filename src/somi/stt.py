@@ -2,6 +2,8 @@
 
 from faster_whisper import WhisperModel
 
+from somi import settings
+
 MODEL_SIZE = "small"
 DEVICE = "cpu"
 COMPUTE_TYPE = "int8"
@@ -16,7 +18,10 @@ def load_model(model_size: str = MODEL_SIZE) -> WhisperModel:
 
 def transcribe(audio) -> str:
     model = load_model()
-    segments, info = model.transcribe(audio, beam_size=5)
+    language = settings.get("stt", "language").strip().lower()
+    segments, _ = model.transcribe(
+        audio, beam_size=5, language=None if language == "auto" else language
+    )
     text = "".join(segment.text for segment in segments)
     return text.strip()
 

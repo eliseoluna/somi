@@ -54,7 +54,9 @@ def _device_sample_rate() -> int | None:
 
 
 def play(wav_bytes: bytes, sample_rate: int, listen=None) -> None:
-    audio, _ = sf.read(io.BytesIO(wav_bytes), dtype="float32")
+    audio, sample_rate = sf.read(io.BytesIO(wav_bytes), dtype="float32")
+    if not audio.size:
+        raise sf.SoundFileError("Empty audio response")
 
     # Resample once up front so the OS does zero real-time resampling
     # Kokoro outputs 24kHz; most devices run 44.1/48kHz. Converting here

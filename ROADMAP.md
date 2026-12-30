@@ -42,6 +42,17 @@ Check early interruptions, multiple follow-ups, silence, a provider failure,
 device reconnection and both listening settings. Compare response latency and
 gaps between sentences against the sequential implementation.
 
+## Phase 2.6 — Code quality and reliability
+
+- [x] Batch 1. Recover from speech model and decoding failures, normalize
+  spoken replies, configure Whisper language and unify the launcher.
+- [x] Batch 2. Trim desktop dependencies, verify a clean install and align
+  default endpoints, configuration paths and model downloads.
+- [ ] Batch 3. Repair desktop service management and harden remote TTS.
+- [ ] Batch 4. Keep audio across the wake-to-record transition and evaluate
+  personalized wake training using the outstanding Phase 2.5 checks.
+- [ ] Batch 5. Set up CI, review distribution licensing and update documentation.
+
 ## Phase 3 — Personal assistant · planned
 
 1. Add SQLite history with explicit retention, deletion and recall controls.

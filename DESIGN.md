@@ -20,6 +20,11 @@ After "Hey Somi", allow four seconds for speech to start. Three consecutive
 voiced frames confirm onset. Capture ends after about 1.3 seconds of silence
 or 20 seconds total. Silence and blank transcripts stay local.
 
+Whisper defaults to English. Set `stt.language` to `auto` for detection.
+Both the installed console command and the Windows script use `launch.py`.
+The speech normalizer cleans individual characters on arrival and expands
+numeric expressions after splitting sentences, preserving the raw reply.
+
 After transcription, standalone "stop", "never mind" and "go to sleep"
 commands return to wake detection locally. For other requests, `pipeline.py`
 uses two workers and the foreground voice loop.
@@ -56,8 +61,13 @@ Set `audio.interruptible = false` to disable interruption monitoring and
 
 - `setup.cmd` provisions a new Windows config for DeepSeek Flash and preserves
   existing files. Environment variables (`SOMI_<SECTION>_<KEY>`) override
-  `~/.config/somi/config.toml`, then built-in defaults apply. `SOMI_CONFIG`
-  selects a different file. The example and built-in defaults still use LAN.
+  the TOML configuration, then built-in defaults apply. Both installers use
+  `settings.config_dir()` for models and `settings.config_path()` for TOML.
+  An absolute `XDG_CONFIG_HOME` replaces `~/.config`. `SOMI_CONFIG` selects
+  only the file. The example and built-in server URLs use loopback.
+- Both platforms run `setup_models.py` for checked downloads and model
+  validation. The desktop uses ONNX Runtime and CTranslate2. PyTorch belongs
+  to the optional Qwen server environment.
 - `Run-Somi.cmd` uses Windows Credential Manager for the exact DeepSeek
   endpoint. Explicit keys take precedence. Other endpoints require their own
   credentials. Keep secrets out of source, logs and prompts.
@@ -76,7 +86,7 @@ Set `audio.interruptible = false` to disable interruption monitoring and
 | Option | Purpose |
 | --- | --- |
 | `llm.backend = "api"` | DeepSeek Flash or another configured OpenAI-compatible API |
-| `llm.backend = "local"` | LAN llama-server on the RTX Titan machine running Qwen3.6-27B |
+| `llm.backend = "local"` | Loopback llama-server or an explicitly configured LAN host such as the RTX Titan |
 | `llm.backend = "desktop"` | A desktop endpoint such as LM Studio or llama-server |
 | `tts.backend = "remote"` | Send reply text to the optional [Qwen3-TTS server](server/README.md) |
 
