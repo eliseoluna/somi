@@ -33,6 +33,34 @@ openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
 
+### Time, dates and calculations
+
+Common English requests with numeric digits can skip the LLM entirely. Try
+“What time is it in Tokyo?”, “How many days until Christmas?”, “What's 18
+percent of 245?” or “Convert 72 degrees Fahrenheit to Celsius.” The clock
+uses your computer's local time unless you specify a zone. Run setup again
+after upgrading to install the timezone database.
+
+For other phrasing, DeepSeek can request local calculations, date differences,
+IANA time zones and conversions between Celsius, Fahrenheit and kelvin,
+kilometers, miles, meters and feet, or kilograms and pounds. It receives
+the tool results in a second request, which can add latency and token charges.
+The calculator supports decimal arithmetic with parentheses and the four
+basic operations. It rejects division by zero and expressions over 120 characters.
+
+Set `mode` in the optional `[tools]` section of `config.toml`.
+
+| Mode | Local shortcuts | Provider tool calls |
+| --- | --- | --- |
+| `auto` (default) | Yes | Only at `https://api.deepseek.com` |
+| `local` | Yes | Disabled |
+| `enabled` | Yes | Also enabled for compatible custom endpoints |
+| `off` | No | Disabled |
+
+**Local shortcuts do not make Somi offline.** Other questions still go to the
+configured provider. Completed local exchanges can appear in later conversation
+context or saved history. Remote TTS, if enabled, still receives spoken text.
+
 ### Personality and preferences
 
 Add or edit this section in `config.toml` and restart Somi.

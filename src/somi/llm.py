@@ -4,13 +4,17 @@ from contextlib import contextmanager, nullcontext
 import json
 import logging
 import sqlite3
+from threading import Event
 from time import time
 
 from openai import OpenAI
 
-from somi import settings
+from somi import credentials, settings
 from somi.archive import Archive
 from somi.preferences import style_prompt
+from somi.tools import registry
+from somi.tools.local import local_reply
+from somi.tools.router import Calls, ToolProtocolError
 
 # Conversation history: a list of {"role", "content"} dicts.
 _history: list[dict] = []
@@ -107,6 +111,60 @@ def _remember(text, reply, use_history):
                 logging.getLogger(__name__).warning("history_write_failed")
 
 
+def _options(mode):
+    if mode not in ("auto", "enabled"):
+        return {}
+    deepseek = settings.get("llm", "base_url").rstrip("/") == credentials.DEEPSEEK
+    if not deepseek and mode != "enabled":
+        return {}
+    options = {"tools": registry.schemas()}
+    if deepseek:
+        options["extra_body"] = {"thinking": {"type": "disabled"}}
+    return options
+
+
+def _local_answer(mode, text):
+    if mode in ("auto", "enabled", "local"):
+        return local_reply(text)
+    return None
+
+
+def _follow_up(calls, content):
+    try:
+        return calls.follow_up(content)
+    except ToolProtocolError as exc:
+        raise ChatError("Invalid tool response.") from exc
+
+
+def _read_round(api, model, request, options, cancelled, parts):
+    calls = Calls()
+    reason = None
+    with api.chat.completions.create(
+        model=model, messages=request, stream=True, **options
+    ) as stream:
+        for chunk in stream:
+            if cancelled.is_set():
+                return None, calls
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            delta = choice.delta
+            fragments = getattr(delta, "tool_calls", None)
+            if isinstance(fragments, list):
+                for fragment in fragments:
+                    try:
+                        calls.add(fragment.index, fragment)
+                    except ToolProtocolError as exc:
+                        raise ChatError("Invalid tool response.") from exc
+            if delta and delta.content:
+                parts.append(delta.content)
+                yield delta.content
+            reason = choice.finish_reason
+            if reason:
+                break
+    return reason, calls
+
+
 @contextmanager
 def stream_chat(text, client=None, use_history=True):
     """Commit only when the caller finishes consuming and playing the reply."""
@@ -114,44 +172,73 @@ def stream_chat(text, client=None, use_history=True):
     parts = []
     finished = False
 
-    def content(stream):
-        nonlocal finished
-        for chunk in stream:
-            if not chunk.choices:
-                continue
-            choice = chunk.choices[0]
-            token = choice.delta.content if choice.delta else None
-            if token:
-                parts.append(token)
-                yield token
-            if choice.finish_reason:
-                if choice.finish_reason != "stop":
-                    raise ChatError("Incomplete completion.")
-                finished = True
-                break
-        if not finished or not "".join(parts).strip():
-            raise ChatError("Missing or empty completion.")
+    cancelled = Event()
 
     def read():
+        nonlocal finished
+        mode = settings.get("tools", "mode")
+        answer = _local_answer(mode, text)
+        if answer:
+            parts.append(answer)
+            yield answer
+            finished = True
+            return
+        options = _options(mode)
+        model = settings.get("llm", "model")
+        request = messages
         # The reader owns the HTTP connection. The calling turn owns history.
         with (nullcontext(client) if client is not None else get_llm_client()) as api:
-            with api.chat.completions.create(
-                model=settings.get("llm", "model"), messages=messages, stream=True
-            ) as stream:
-                yield from content(stream)
+            for step in range(2):
+                if cancelled.is_set():
+                    return
+                start = len(parts)
+                reason, calls = yield from _read_round(api, model, request, options, cancelled, parts)
+                if cancelled.is_set():
+                    return
+                if reason == "stop" and not calls.pending and "".join(parts[start:]).strip():
+                    finished = True
+                    return
+                if step or reason != "tool_calls" or not options:
+                    raise ChatError("Incomplete completion.")
+                request = messages + _follow_up(calls, "".join(parts))
+                options = {k: v for k, v in options.items() if k != "tools"}
 
-    yield read()
+    try:
+        yield read()
+    finally:
+        cancelled.set()
     reply = "".join(parts)
     if finished and any(ch.isalnum() for ch in reply):
         _remember(text, reply, use_history)
 
 
 def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> str:
+    mode = settings.get("tools", "mode")
+    answer = _local_answer(mode, text)
+    if answer:
+        _remember(text, answer, use_history)
+        return answer
     client = client or get_llm_client()
     model = settings.get("llm", "model")
 
     messages = _messages(text, use_history)
-    response = client.chat.completions.create(model=model, messages=messages)
+    options = _options(mode)
+    response = client.chat.completions.create(model=model, messages=messages, **options)
+    if response.choices and response.choices[0].finish_reason == "tool_calls":
+        if not options:
+            raise ChatError("Unexpected tool request.")
+        message = response.choices[0].message
+        calls = Calls()
+        try:
+            for index, call in enumerate(message.tool_calls or []):
+                calls.add(index, call)
+        except ToolProtocolError as exc:
+            raise ChatError("Invalid tool response.") from exc
+        request = messages + _follow_up(calls, message.content)
+        options.pop("tools")
+        response = client.chat.completions.create(model=model, messages=request, **options)
+        if not response.choices or response.choices[0].finish_reason != "stop":
+            raise ChatError("Incomplete tool response.")
     if not response.choices or not response.choices[0].message:
         raise ChatError("No completion returned.")
     reply = response.choices[0].message.content

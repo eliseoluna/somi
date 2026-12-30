@@ -23,6 +23,7 @@ permissions and no publishing or deployment steps. See the
 | Capture | `capture.py` | Run local Silero v6 on 32 ms frames with a short rolling buffer. |
 | Transcription | `stt.py` | Run faster-whisper small locally on the CPU with int8 computation. |
 | Conversation | `main.py`, `llm.py` | Stream DeepSeek Flash through the OpenAI-compatible client. |
+| Read-only tools | `tools/local.py`, `tools/registry.py`, `tools/router.py` | Match complete English requests or assemble provider calls and validate them before local execution. |
 | Speech | `sentences.py`, `tts/`, `play.py` | Split at sentence boundaries, synthesize with local Kokoro and resample to the default output rate. |
 
 Wake detection and first capture share a single open input stream. The
@@ -109,6 +110,22 @@ Set `audio.interruptible = false` to disable interruption monitoring and
   synthetic examples or reviewed source excerpts in separate temporary
   directories. Review outputs locally.
   Harness is separate from the assistant's runtime API client.
+
+## Tool execution
+
+The reader checks local shortcuts before opening an LLM connection. The
+registry supplies both the provider schemas and local argument checks.
+Only automatic tools with no network access are eligible. No model-provided
+name is resolved through imports, shell commands or Python evaluation.
+
+For [provider tool calls](README.md#time-dates-and-calculations), the reader
+assembles indexed fragments, accepts at most four calls with 1,024 argument
+characters each and waits for the tool finish signal before executing.
+Invalid arguments produce a generic error result. A single follow-up request
+omits tool schemas to prevent loops. DeepSeek requests disable thinking mode
+for this path. Only text goes to the speech pipeline. Tool messages stay
+within the turn. Cancelling playback prevents the history commit and stops
+the reader when it next regains control.
 
 ## Other deployments
 

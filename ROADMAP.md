@@ -65,7 +65,13 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 - [x] Configure [tone, reply length and units](README.md#personality-and-preferences).
   Keep manually maintained facts separate from conversation history. Share up
   to three explicitly selected facts per launch.
-- [ ] Route tool requests for weather, time, calculations, reminders and calendar.
+- [x] 3.3.1. Register read-only tools, validate streamed calls and bound follow-up requests.
+- [x] 3.3.2. Add [time, dates, calculations and conversions](README.md#time-dates-and-calculations)
+  with local shortcuts. Live provider and voice checks remain open.
+- [ ] 3.3.3. Add weather and forecasts with explicit location settings.
+- [ ] 3.3.4. Add persistent reminders and timers.
+- [ ] 3.3.5. Connect a calendar with read-only access first.
+- [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.
 - [ ] Add a Windows tray control, then a settings and conversation window.
 - [ ] Support authorized local actions with clear permission boundaries.
 

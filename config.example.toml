@@ -8,6 +8,12 @@ base_url = "http://127.0.0.1:8080/v1"
 api_key = ""            # only for backend = "api"
 model = "Qwen3.6-27B-Q4_K_M.gguf"
 
+[tools]
+# auto enables local shortcuts and DeepSeek tool calling.
+# local uses only shortcuts, enabled also sends schemas to other providers.
+# off disables both. Other requests still use the configured LLM.
+mode = "auto"
+
 [personality]
 tone = "neutral"        # neutral | warm | direct | playful
 length = "standard"     # brief | standard | detailed

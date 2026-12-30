@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 DEFAULTS = {
+    "tools": {"mode": "auto"},
     "personality": {"tone": "neutral", "length": "standard", "units": "default"},
     "history": {"retention_days": 0},
     "audio": {"input_device": "", "interruptible": True, "follow_up_sec": 5},
