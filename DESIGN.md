@@ -97,9 +97,17 @@ Set `audio.interruptible = false` to disable interruption monitoring and
   at startup and on writes. Only `--recall-history` seeds a session from disk.
   `--clear-history` runs independently of key setup and audio initialization.
   See [history controls](README.md#optional-conversation-history).
+- At launch, validated tone, response length and unit choices map to fixed
+  system instructions. Only explicit `--fact` selections load `facts.toml`.
+  Up to three values of 120 characters each accompany the current transcript
+  as JSON in the user message. Stateless calls omit facts and prior turns.
+  A provider URL change blocks client creation during a fact-enabled session.
+  History receives the original transcript and reply. No background process
+  extracts facts. See [remembered facts](README.md#remembered-facts).
 - Console events contain operational metadata. Development delegation follows
   [AGENTS.md](AGENTS.md). DeepSeek Harness receives isolated generic tasks and
-  synthetic examples in a fresh temporary directory. Review outputs locally.
+  synthetic examples or reviewed source excerpts in separate temporary
+  directories. Review outputs locally.
   Harness is separate from the assistant's runtime API client.
 
 ## Other deployments

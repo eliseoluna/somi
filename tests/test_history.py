@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -12,7 +14,9 @@ class HistorySessionTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(launch.settings, "config_dir", return_value=root))
-        self.get = self.enterContext(patch.object(launch.settings, "get", return_value="0"))
+        self.days = "0"
+        self.enterContext(patch.object(launch.settings, "get", side_effect=lambda section, key:
+            self.days if section == "history" else launch.settings.DEFAULTS[section][key]))
         self.key = self.enterContext(patch.object(launch, "configure_key"))
         self.listen = self.enterContext(patch("somi.main.main"))
         self.archive = Archive(root / "history.sqlite3", 7)
@@ -32,7 +36,7 @@ class HistorySessionTests(unittest.TestCase):
         self.assertFalse(self.archive.path.exists())
 
     def test_recall_is_explicit_bounded_and_never_rearchives_old_turns(self):
-        self.get.return_value = "7"
+        self.days = "7"
         for i in range(7):
             self.archive.append(str(i), "reply", i)
         self.listen.side_effect = lambda: llm.chat("new", self.client)
@@ -54,7 +58,7 @@ class HistorySessionTests(unittest.TestCase):
     def test_disabled_recall_and_invalid_settings_fail_before_login(self):
         with patch("sys.stderr"):
             for value in ("0", "-1", "366", "true"):
-                self.get.return_value = value
+                self.days = value
                 with self.assertRaises(SystemExit):
                     self.run_app("--recall-history")
         self.key.assert_not_called()
@@ -71,3 +75,45 @@ class HistorySessionTests(unittest.TestCase):
             self.assertNotIn("private", str(log.output))
             self.assertEqual(len(llm._history), 2)
         self.assertEqual(self.archive.recent(5, 100), [])
+
+    def test_only_selected_facts_reach_provider_and_only_during_launch(self):
+        self.days = "7"
+        path = self.archive.path.with_name("facts.toml")
+        path.write_text('city = "Oslo"\nfood = "waffles"', encoding="utf8")
+        self.listen.side_effect = lambda: llm.chat("question", self.client)
+        self.run_app("--fact", "city")
+        messages = self.create.call_args.kwargs["messages"]
+        self.assertNotIn("Oslo", messages[0]["content"])
+        self.assertEqual(json.loads(messages[-1]["content"]),
+                         {"facts": {"city": "Oslo"}, "request": "question"})
+        self.assertEqual(self.archive.recent(5, 100), [("question", "answer")])
+        self.run_app("--recall-history")
+        self.assertNotIn("Oslo", str(self.create.call_args))
+        self.assertNotIn("waffles", str(self.create.call_args))
+
+    def test_streaming_style_and_stateless_privacy(self):
+        chunk = Mock(choices=[Mock(delta=Mock(content="answer"), finish_reason="stop")])
+        self.create.return_value = nullcontext([chunk])
+        with llm.history_session(self.archive, False, style="Use metric units.", facts={"city": "Oslo"}):
+            with llm.stream_chat("question", self.client) as stream:
+                self.assertEqual(list(stream), ["answer"])
+            messages = self.create.call_args.kwargs["messages"]
+            self.assertIn("Use metric units.", messages[0]["content"])
+            self.assertIn("Oslo", messages[-1]["content"])
+            self.assertNotIn("Oslo", str(llm._history))
+            with llm.stream_chat("independent", self.client, use_history=False) as stream:
+                list(stream)
+            self.assertNotIn("Oslo", str(self.create.call_args))
+
+    def test_bad_facts_ignored_unless_requested(self):
+        self.archive.path.with_name("facts.toml").write_text("invalid toml")
+        with self.assertRaises(SystemExit):
+            self.run_app("--fact", "city")
+        self.key.assert_not_called()
+        self.run_app()
+        self.listen.assert_called_once()
+
+    def test_changed_endpoint_rejected_before_client_creation(self):
+        with llm.history_session(self.archive, False, facts={"city": "Oslo"}):
+            with patch.object(llm.settings, "get", return_value="https://example.invalid"), self.assertRaises(llm.ChatError):
+                llm.get_llm_client()

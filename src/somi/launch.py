@@ -5,9 +5,12 @@ from getpass import getpass
 import os
 import sqlite3
 import sys
+import tomllib
 
 from somi import credentials, settings
 from somi.archive import Archive
+from somi.facts import select_facts
+from somi.preferences import style_prompt
 
 WINDOWS = sys.platform == "win32"
 
@@ -39,6 +42,16 @@ def configure_key() -> None:
     os.environ["SOMI_LLM_API_KEY"] = key
 
 
+def load_facts(keys: list[str]) -> dict[str, str]:
+    if not keys:
+        return {}
+    try:
+        with (settings.config_dir() / "facts.toml").open("rb") as file:
+            return select_facts(tomllib.load(file), keys)
+    except (OSError, ValueError):
+        raise SystemExit("Check facts.toml and select up to three distinct, valid facts.") from None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group()
@@ -47,7 +60,11 @@ def main() -> None:
     group.add_argument("--clear-history", action="store_true", help="Delete saved conversations and exit")
     group.add_argument("--recall-history", action="store_true",
                        help="Include up to five saved exchanges in requests to the configured provider")
+    parser.add_argument("--fact", action="append", default=[], metavar="KEY",
+                        help="Share a facts.toml entry with the provider this session (up to three)")
     args = parser.parse_args()
+    if args.fact and (args.set_key or args.forget_key or args.clear_history):
+        parser.error("--fact can only be used when starting a conversation.")
     try:
         if args.set_key or args.forget_key:
             if not WINDOWS:
@@ -72,13 +89,19 @@ def main() -> None:
             parser.error("history.retention_days must be an integer from 0 to 365.")
         if args.recall_history and not archive.days:
             parser.error("Enable history.retention_days before recalling saved history.")
+        try:
+            style = style_prompt(*(settings.get("personality", key)
+                                   for key in ("tone", "length", "units")))
+        except ValueError as exc:
+            parser.error(str(exc))
+        facts = load_facts(args.fact)
         configure_key()
     except credentials.StorageError as exc:
         raise SystemExit(f"Windows credential operation failed ({exc.args[0]}).") from None
     from somi.llm import history_session
     from somi.main import main as listen
 
-    with history_session(archive, args.recall_history):
+    with history_session(archive, args.recall_history, style=style, facts=facts):
         listen()
 
 

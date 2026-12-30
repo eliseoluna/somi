@@ -62,8 +62,9 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 
 - [x] Add opt-in [SQLite history](README.md#optional-conversation-history)
   with retention, deletion and per-launch recall controls.
-- [ ] Make personality and user preferences configurable. Separate remembered
-   facts from short-term conversation and limit what goes to the provider.
+- [x] Configure [tone, reply length and units](README.md#personality-and-preferences).
+  Keep manually maintained facts separate from conversation history. Share up
+  to three explicitly selected facts per launch.
 - [ ] Route tool requests for weather, time, calculations, reminders and calendar.
 - [ ] Add a Windows tray control, then a settings and conversation window.
 - [ ] Support authorized local actions with clear permission boundaries.

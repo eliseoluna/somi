@@ -13,4 +13,5 @@ wake-training/
 .DS_Store
 config.toml
 history.sqlite3*
+facts.toml
 .uv/

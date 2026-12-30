@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -79,9 +81,29 @@ class MicrophoneTests(unittest.TestCase):
 
 
 class EntryPointTests(unittest.TestCase):
+    def test_personality_from_config_and_environment(self):
+        from somi import llm
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = root / "config.toml"
+        config.write_text('[personality]\ntone="warm"\nlength="brief"\nunits="metric"')
+        prompts = []
+        with (
+            patch.dict(os.environ, {"SOMI_CONFIG": str(config), "XDG_CONFIG_HOME": str(root),
+                                    "SOMI_PERSONALITY_TONE": "playful"},
+                       clear=True),
+            patch("sys.argv", ["somi"]),
+            patch.object(launch, "configure_key"),
+            patch("somi.main.main", side_effect=lambda: prompts.append(llm._messages("test", True)[0]["content"])),
+        ):
+            launch.main()
+        self.assertIn("playful", prompts[0])
+        self.assertIn("one sentence", prompts[0])
+        self.assertIn("metric", prompts[0])
+        self.assertNotIn("playful", llm._messages("test", True)[0]["content"])
+
     def test_console_script_configures_credentials_before_listening(self):
         import tomllib
-        from pathlib import Path
 
         project = Path(__file__).resolve().parents[1] / "pyproject.toml"
         script = tomllib.loads(project.read_text())["project"]["scripts"]["somi"]
@@ -89,7 +111,7 @@ class EntryPointTests(unittest.TestCase):
         events = []
         with (
             patch("sys.argv", ["somi"]),
-            patch.object(launch.settings, "get", return_value="0"),
+            patch.object(launch.settings, "get", side_effect=lambda s, k: str(launch.settings.DEFAULTS[s][k])),
             patch.object(launch, "configure_key", side_effect=lambda: events.append("key")),
             patch("somi.main.main", side_effect=lambda: events.append("listen")),
         ):

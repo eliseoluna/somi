@@ -8,6 +8,11 @@ base_url = "http://127.0.0.1:8080/v1"
 api_key = ""            # only for backend = "api"
 model = "Qwen3.6-27B-Q4_K_M.gguf"
 
+[personality]
+tone = "neutral"        # neutral | warm | direct | playful
+length = "standard"     # brief | standard | detailed
+units = "default"       # default | metric | imperial
+
 [history]
 # 0 keeps history in memory. 1-365 saves plain text locally.
 # Use --recall-history to include saved exchanges in a new session.

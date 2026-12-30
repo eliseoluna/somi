@@ -33,6 +33,50 @@ openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
 
+### Personality and preferences
+
+Add or edit this section in `config.toml` and restart Somi.
+
+```toml
+[personality]
+tone = "warm"
+length = "brief"
+units = "metric"
+```
+
+| Setting | Default | Other choices |
+| --- | --- | --- |
+| `tone` | `neutral` | `warm`, `direct`, `playful` |
+| `length` | `standard` (two or three sentences) | `brief` (one), `detailed` (up to six) |
+| `units` | `default` | `metric`, `imperial` |
+
+These settings guide the language model. Actual replies can vary.
+Change `tts.voice` separately to change the speaking voice.
+
+### Remembered facts
+
+Somi only remembers facts you enter yourself. Create a plain UTF-8 file named
+`facts.toml` in the Somi config directory (by default `%USERPROFILE%\.config\somi`
+on Windows). This file is unencrypted. Never put secrets in it.
+
+```toml
+city = "Oslo"
+favorite_food = "Waffles"
+```
+
+Start Somi with the keys you want to share. For example, to share just the city,
+run `.\Run-Somi.cmd --fact city` on Windows or `uv run somi --fact city` on Linux.
+Repeat `--fact` for up to three distinct keys. Each key starts with a lowercase
+English letter and uses up to 32 lowercase letters, digits or underscores.
+Use a single line of 1–120 printable characters per value.
+
+**Every conversational request during that launch includes the selected facts**
+even when the question is unrelated. Check the provider before sharing. With
+no `--fact`, Somi leaves the file unopened, including with `--recall-history`.
+Stop Somi and edit or remove the file to change or forget facts. History
+controls are independent. A reply or transcript that mentions a fact can still
+be saved and recalled. Clearing history leaves `facts.toml` intact.
+
 ### Optional conversation history
 
 The default keeps the last five exchanges in memory only. To save completed
