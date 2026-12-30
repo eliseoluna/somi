@@ -30,6 +30,13 @@ class ForecastTests(unittest.TestCase):
         self.assertIn("25 degrees Fahrenheit", self.forecast("now", "summary", True))
         self.assertIn("10 miles per hour", self.forecast("now", "wind", True))
 
+    def test_calendar_instant_uses_home_zone_and_exact_date(self):
+        def at(value):
+            return describe(self.data, "now", "summary", False, self.now, at=datetime.fromisoformat(value))
+        self.assertIn("Saturday at 1 AM", at("2026-01-02T16:30Z"))
+        self.assertIn("outside", at("2026-01-09T16:30Z"))
+        self.assertIn("passed", at("2026-01-02T14:00Z"))
+
     def test_destination_dates_across_midnight(self):
         weekend = self.forecast("weekend", "summary")
         self.assertIn("Saturday", weekend)

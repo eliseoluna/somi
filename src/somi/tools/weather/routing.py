@@ -14,7 +14,7 @@ _QUERY = re.compile(
     r"(?P<kind>weather(?: forecast)?|forecast|temperature|sunrise|sunset|uv index|wind speed)"
     r"(?: outside| here)?(?: (?:like|looking))?"
 )
-_FOLLOW = re.compile(rf"(?:and |how about |what about )?({_DAY})")
+_FOLLOW = re.compile(rf"(?:and |how about |what about |check (?:for |about )?)?({_DAY})")
 _DETAIL = {"sunset": "sunset", "sunrise": "sunrise", "uv index": "uv", "wind speed": "wind"}
 
 
@@ -28,7 +28,7 @@ class Context:
 class WeatherTurn:
     def __init__(self, service, text, previous=None):
         self.service = service
-        self.text = text.casefold().replace("’", "'").strip().rstrip(".?!")
+        self.text = " ".join(text.casefold().replace("’", "'").split()).rstrip(".?!")
         self.previous = previous if previous and previous.expires > monotonic() else None
         self.completed = None
 
@@ -57,7 +57,17 @@ class WeatherTurn:
         return self._lookup(place, day, detail)
 
     def shortcut(self):
-        query = self.text
+        query = re.sub(r"^(?:please,? |(?:could|can|would|will) you )+|,? please$", "", self.text)
+        query = re.sub(r"^(?:check|look up|tell me about) (?:the )?(?!(?:for|about) )", "", query)
+        query = re.sub(r"^(?:what(?:'s| is) (?:the )?weather going to be like|"
+                       r"what will (?:the )?weather be like|what does the weather look like|"
+                       r"how(?:'s| is) the weather looking|how hot is it|how cold is it)\b", "weather", query)
+        query = re.sub(r"^(?:will it rain|is it going to rain|do i need an umbrella|"
+                       r"what(?:'s| is) the chance of rain)\b", "forecast", query)
+        outlook = re.fullmatch(rf"(?:what(?:'s| is) ({_DAY}) looking like|what does ({_DAY}) look like)", query)
+        if outlook and self.previous and _day(outlook[1] or outlook[2]) in DAYS:
+            dev.show("Route", "local weather follow-up")
+            return self._lookup(self.previous.place, _day(outlook[1] or outlook[2]), "summary")
         follow = _FOLLOW.fullmatch(query)
         if follow and self.previous:
             day = follow[1]

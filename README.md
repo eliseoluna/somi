@@ -90,6 +90,24 @@ Use local Kokoro speech and tools mode `auto`, `enabled` or `local`. After
 | “What about Friday?” | The same question for Friday afternoon during this conversation |
 | “Find me a free hour this week.” | The first available hour from 9 AM to 5 PM, including weekends |
 
+You can also say “Anything planned tomorrow?”, “How busy am I tomorrow?”
+or “Do I have anything going on tomorrow?” After a weather question,
+“What's tomorrow looking like?” continues the forecast. Otherwise it checks
+your schedule.
+
+If Somi reads one timed appointment, try “When does it end?”, “Am I free
+afterwards?” or “Am I free that day?” Somi checks openings after the event
+until local midnight. If several events match, try “When's my next appointment?”
+to select a single event.
+
+With weather enabled and a home city configured, ask “Will it rain then?”
+after a single timed event or opening. Somi uses the hour containing the
+start time, or the end time if you just asked when the event ends.
+It selects the hour locally from the home forecast. It never uses the
+event location for this lookup. Multiple openings need a more specific
+request. These references expire when the topic changes or Somi goes
+back to listening for the wake word.
+
 “This month” covers today through month end. “Check for next month” works
 as a follow-up in the same conversation. After a new wake, mention your
 calendar again. Times use the computer's local clock. Weeks start Monday. Morning means
@@ -142,6 +160,8 @@ With the default tools mode, say “Hey Somi” and try the following commands.
 | --- | --- |
 | “Set a timer for five minutes.” | Starts a countdown. Multiple timers can run together. |
 | “How much time is left?” | Reads active timers and their numbers. |
+| “Timer for three minutes.” → “How much longer?” | Starts a timer, then reads the remaining time on active timers. |
+| “Add a reminder to walk in ten minutes.” → “Read them back.” | Creates a reminder, then lists pending reminders. |
 | “Remind me in 30 minutes to check the laundry.” | Saves a one-time reminder. |
 | “Remind me tomorrow at 9 AM to call Alex.” | Uses your computer's local clock. |
 | “Remind me every day at noon to stretch.” | Repeats daily. |
@@ -189,7 +209,9 @@ Try “What's the weather outside?”, “What's the weather in Tokyo, Japan?”
 index today?” For ambiguous names, repeat the question with city, region and
 country, for example “Weather in Portland, Oregon, US.” Forecast days use the
 destination's calendar. A short day follow-up can reuse the last completed
-weather request for two minutes. A new topic clears that context.
+weather request for up to two minutes within the same wake session. A new
+topic clears that context. Try “Will it rain tomorrow?” or “Do I need an
+umbrella tomorrow?” for a daily forecast including precipitation chance.
 
 Set `personality.units` to `metric` or `imperial` to override the default
 (imperial for configured country `US`, metric otherwise). Current conditions

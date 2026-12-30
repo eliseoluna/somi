@@ -19,6 +19,9 @@ _SCHEDULE = (
     r"(?:what(?:'s| is| was(?= .*next (?:month|week)\b)) (?:on|in) my (?:google )?(?:calendar|schedule|agenda)"
     r"|what(?:'s| is) my (?:calendar|schedule|agenda)"
     r"|what does my (?:calendar|schedule|day) look like"
+    r"|how busy am i|(?:have i got|do i have|is there) anything (?:going on|planned|coming up)"
+    r"|anything (?:planned|scheduled|going on)|what have i got (?:planned|scheduled)"
+    r"|what(?:'s| is) on (?:my plate|the agenda)"
     r"|what(?:'s| is) (?:scheduled|planned)"
     r"|(?:read|show|list|check)(?: me)? my (?:calendar|schedule|agenda|appointments|meetings|events)"
     r"|what (?:appointments|events|meetings) do i have"
@@ -43,14 +46,36 @@ class Query:
     minutes: int = 0
 
 
-def parse(text: str, previous: Query | None = None) -> Query | None:
+def parse(text: str, previous: Query | None = None, *, weather_active=False) -> Query | None:
     words = " ".join(text.casefold().replace("’", "'").replace(",", " ").split()).strip(".?! ")
     words = re.sub(r"^(?:please |(?:can|would|could) you )+| please$", "", words)
     words = re.sub(r"\b(\d+)-(?=minutes?|hours?)", r"\1 ", words)
+    outlook = re.fullmatch(rf"(?:what(?:'s| is) ({_DAY}) looking like|what does ({_DAY}) look like)", words)
+    if outlook:
+        if weather_active and not previous and " " not in (outlook[1] or outlook[2]):
+            return None
+        return Query("schedule", outlook[1] or outlook[2])
+    if re.fullmatch(r"(?:and )?(?:am i (?:free|available)|when am i free|do i have time) "
+                    r"(?:afterwards?|after(?: that| it| the meeting| the appointment)?)", words):
+        return Query("after")
+    if re.fullmatch(r"(?:and )?(?:(?:(?:what(?:'s| is| will)|how(?:'s| is| will)|what about|how about|"
+                    r"check|tell me) )?(?:the )?(?:weather|forecast|temperature)"
+                    r"(?: going to be| be)?(?: like)?|will it rain|do i need an umbrella) (?:then|at that time)", words):
+        return Query("weather")
+    if previous and words in ("am i free that day", "when am i free that day", "any free time that day"):
+        return Query("same_day")
+    if previous:
+        timing = re.fullmatch(r"(?:when|what time) does (?:it|that) (start|end|finish)", words)
+        if timing:
+            return Query("start" if timing[1] == "start" else "end")
     follow = re.fullmatch(r"(?:and )?(?:(?:what about|how about|check(?: for| about)?) )?(.+)", words)
     if previous and follow:
         when = _WHEN.fullmatch(follow[1])
         if when and (when["day"] or when["period"]):
+            if previous.kind in ("after", "same_day"):
+                return Query("free", when["day"] or "today", when["period"] or "")
+            if previous.kind in ("start", "end"):
+                return Query("schedule", when["day"] or "today", when["period"] or "")
             return Query(previous.kind, when["day"] or previous.day or "today",
                          when["period"] or previous.period, previous.minutes)
         if re.match(r"(?:cancel it|move it|reschedule it|delete it|book it|who's attending|where is it|"

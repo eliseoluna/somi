@@ -5,7 +5,7 @@ import json
 import logging
 import sqlite3
 from threading import Event
-from time import time
+from time import monotonic, time
 
 from openai import OpenAI
 
@@ -15,7 +15,7 @@ from somi.preferences import style_prompt
 from somi.tools import registry
 from somi.tools.local import local_reply
 from somi.tools.router import Calls, ToolProtocolError
-from somi.tools.weather.routing import WeatherTurn
+from somi.tools.weather.routing import Context, WeatherTurn
 
 # Conversation history: a list of {"role", "content"} dicts.
 _history: list[dict] = []
@@ -133,6 +133,17 @@ def _options(mode, weather=None):
     if deepseek:
         options["extra_body"] = {"thinking": {"type": "disabled"}}
     return options
+
+
+def weather_context():
+    return _weather, bool(_last_weather and _last_weather.expires > monotonic())
+
+
+def reset_weather(*, home=False):
+    global _last_weather
+    _last_weather = None
+    if home and _weather and _weather.home:
+        _last_weather = Context(_weather.home, "summary", monotonic() + 120)
 
 
 def _weather_turn(mode, text, use_history):

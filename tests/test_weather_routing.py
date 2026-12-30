@@ -40,6 +40,13 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(registry.invoke("weather", {"city": "London"}, turn), "Sunny.")
         self.lookup.assert_called_once_with(Place("london"), "now", "summary")
 
+    def test_conversational_forecasts(self):
+        for phrase in ("Could you check the weather tomorrow?", "Will it rain tomorrow?",
+                       "What will the weather be like tomorrow?", "Do I need an umbrella tomorrow?"):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(WeatherTurn(self.service, phrase).shortcut(), "Sunny.")
+                self.lookup.assert_called_with(self.home, "tomorrow", "summary")
+
     def test_interrupt_does_not_replace_previous_location(self):
         llm.chat("What's the weather in London?")
         with self.assertRaises(RuntimeError), llm.stream_chat("Weather in Berlin") as stream:

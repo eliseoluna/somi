@@ -28,14 +28,14 @@ class Weather:
         imperial = units == "imperial" or (units == "default" and country.upper() == "US")
         return cls(Client(int(settings.get("weather", "cache_minutes"))), home, imperial)
 
-    def lookup(self, place, day="now", detail="summary"):
+    def lookup(self, place, day="now", detail="summary", *, at=None):
         if day not in DAYS or detail not in DETAILS:
             raise ValueError("Unsupported forecast.")
         if not place:
             dev.show("Location", "missing")
             return "Which city and country should I check?"
         period = "daily"
-        if detail == "hourly":
+        if detail == "hourly" or at is not None:
             period = "hourly"
         elif day == "now" and detail in ("summary", "wind"):
             period = "now"
@@ -46,7 +46,7 @@ class Weather:
                 return "I couldn't identify a single city. Please repeat the request with the city, region and country."
             data, age, stale = result
             dev.show("Forecast", f"{period}, {int(age)} seconds old" + (" (stale)" if stale else ""))
-            answer = describe(data, day, detail, self.imperial)
+            answer = describe(data, day, detail, self.imperial, at=at)
             if stale:
                 notice = f"I couldn't refresh the forecast. This update is {int(age // 60)} minutes old."
                 if isinstance(answer, str):

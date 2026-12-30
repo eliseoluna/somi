@@ -1,7 +1,8 @@
 """Build spoken answers in the computer's local time, without an LLM."""
 
 from calendar import monthrange
-from datetime import UTC, datetime, time, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 
 from .manager import CalendarManager, Schedule
 from .models import TimeRange
@@ -11,6 +12,15 @@ from .title import spoken_title
 
 _PERIODS = {"morning": (6, 12), "afternoon": (12, 18), "evening": (18, 22)}
 _DAY = timedelta(days=1)
+
+
+@dataclass
+class Focus:
+    """Only temporal references may survive playback."""
+
+    event: TimeRange | None = None
+    instant: datetime | None = None
+    day: date | None = None
 
 
 def _dates(day, today):
@@ -64,7 +74,7 @@ def _day(value, zone):
     return f"{local:%A, %B} {local.day}"
 
 
-def _availability(query, schedule, windows, zone):
+def _availability(query, schedule, windows, zone, focus):
     length = timedelta(minutes=query.minutes)
     gaps = []
     limit = 1 if length else 3
@@ -78,6 +88,8 @@ def _availability(query, schedule, windows, zone):
                 continue
             if length:
                 end = start + length
+            if not gaps:
+                focus.instant = start
             gaps.append(f"{_day(start, zone)} from {_clock(start, zone)} to {_clock(end, zone)}")
             if len(gaps) == limit:
                 break
@@ -89,20 +101,50 @@ def _availability(query, schedule, windows, zone):
         return "I couldn't find an opening in that time."
     if length:
         return f"You're free on {gaps[0]}."
+    if len(gaps) > 1:
+        focus.instant = None
     return "You're free on " + ", and ".join(gaps) + "."
 
 
-def answer(query: Query, manager: CalendarManager, *, now=None, zone=None) -> str:
+def answer(query: Query, manager: CalendarManager, *, now=None, zone=None,
+           prior=None, focus=None) -> str:
+    focus = focus or Focus()
     now = (now or datetime.now(UTC)).astimezone(UTC)
-    windows = list(_windows(query, now, zone))
+    if query.kind in ("start", "end"):
+        if not prior or not prior.event:
+            return "I need a single timed event. Try asking when your next appointment is."
+        focus.event = prior.event
+        focus.instant = prior.event.start if query.kind == "start" else prior.event.end
+        focus.day = focus.instant.astimezone(zone).date()
+        return f"It {query.kind}s on {_day(focus.instant, zone)} at {_clock(focus.instant, zone)}."
+    if query.kind == "same_day":
+        if not prior or not prior.day:
+            return "Which day should I check for free time?"
+        start = datetime.combine(prior.day, time.min, tzinfo=zone)
+        end = (start + _DAY).astimezone(UTC)
+        start = max(start.astimezone(UTC), now)
+        windows = [TimeRange(start, end)] if start < end else []
+    elif query.kind == "after":
+        if not prior or not prior.event:
+            return "Which event do you mean? Ask about a single appointment first."
+        end = prior.event.end
+        local_day = (end - timedelta(microseconds=1)).astimezone(zone).date()
+        midnight = datetime.combine(local_day + _DAY, time.min, tzinfo=zone).astimezone(UTC)
+        if max(end, now) >= midnight:
+            return "There's no time left that day after the event."
+        windows = [TimeRange(max(end, now), midnight)]
+    else:
+        windows = list(_windows(query, now, zone))
     if not windows:
         return "That time has already passed."
     try:
         schedule = manager.schedule(TimeRange(windows[0].start, windows[-1].end))
     except CalendarUnavailable:
         return "I couldn't check your calendar. Check your connection and calendar sign-in."
-    if query.kind in ("slot", "free"):
-        return _availability(query, schedule, windows, zone)
+    if len(windows) == 1:
+        focus.day = windows[0].start.astimezone(zone).date()
+    if query.kind in ("slot", "free", "after", "same_day"):
+        return _availability(query, schedule, windows, zone, focus)
 
     events = [event for event in schedule.events
               if any(event.when.overlaps(window) for window in windows)
@@ -111,6 +153,11 @@ def answer(query: Query, manager: CalendarManager, *, now=None, zone=None) -> st
         if not query.day:
             return "You have no upcoming events in the next 30 calendar days."
         return "There are no matching events on your calendar for that time."
+
+    if (len(events) == 1 or query.kind == "next") and not events[0].all_day:
+        focus.event = events[0].when
+        focus.instant = events[0].when.start
+        focus.day = focus.instant.astimezone(zone).date()
 
     lines = []
     for event in events[:1 if query.kind == "next" else 4]:

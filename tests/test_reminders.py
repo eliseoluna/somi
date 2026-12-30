@@ -62,3 +62,24 @@ class CommandTests(unittest.TestCase):
         self.ask("Can you please remind me to walk in twenty minutes?")
         self.ask("Set a reminder for tomorrow at 10 AM to make coffee.")
         self.assertEqual([a.label for a in self.store.upcoming()], ["walk", "make coffee"])
+
+    def test_conversational_timer_and_reminder_requests(self):
+        self.assertIn("Timer set", self.ask("Timer for three minutes please"))
+        self.assertIn("Timer set", self.ask("Please start me a five-minute timer"))
+        self.assertIn("2 minutes left", self.ask("How much longer on my timer?", 60))
+        self.assertIn("5 minutes left", self.ask("Which timers are running?"))
+        self.ask("Could you add a reminder to call Jo in ten minutes?")
+        self.assertIn("call Jo", self.ask("What reminders do I have?"))
+        self.assertIsNone(self.ask("How do I use a timer?"))
+        self.assertEqual(len(self.store.upcoming()), 3)
+
+    def test_follow_ups_only_list_the_last_kind(self):
+        self.assertIsNone(self.ask("How much longer?"))
+        self.ask("Set a timer for six minutes")
+        self.assertIn("5 minutes left", self.ask("How much longer?", 60))
+        self.ask("Add a reminder to walk in ten minutes")
+        self.assertIn("walk", self.ask("Read them back"))
+        self.assertIn("Timer", self.ask("What about my timers?"))
+        self.ask("Unrelated topic")
+        self.assertIsNone(self.ask("List them"))
+        self.assertEqual(len(self.store.upcoming()), 2)

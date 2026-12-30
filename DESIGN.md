@@ -333,10 +333,15 @@ belong in the unified Somi desktop application.
 The voice loop checks for calendar commands after timers and reminders and
 before entering chat. Recognized commands use fixed English patterns, never
 model-generated calls. The pipeline reader fetches events on demand. A
-completed spoken reply leaves only the query type, day, period and duration
-for follow-ups in the current wake session. A topic change clears that state.
+completed spoken reply can retain query parameters, a local day and a single
+timed event interval or opening start for follow-ups in this wake session.
+Each reader writes to its own result. The foreground loop adopts that
+result only after playback. A topic change clears the reference.
 Calendar turns bypass chat history and developer transcripts. Remote speech
 blocks calendar reads. Availability requests exclude titles at the API level.
+An explicit weather follow-up uses the configured home forecast and selects
+the hour in the destination time zone locally. No event fields or times enter
+the weather API request. Ambiguous references require clarification.
 
 Add creating and editing events after the main window can preview changes.
 Request write access separately. Require confirmation of the calendar,

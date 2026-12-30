@@ -16,7 +16,7 @@ from somi import dev, settings
 from somi.calendar.voice import VoiceCalendar
 from somi.capture import microphone, record_until_silence
 from somi.devices import configure_input, recover_input
-from somi.llm import ChatError, stream_chat
+from somi.llm import ChatError, reset_weather, stream_chat, weather_context
 from somi.play import Interrupted, monitor_response, play
 from somi.pipeline import PipelineError, speak
 from somi.reminders import AlertDue, Reminders
@@ -111,13 +111,14 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
         # A scheduling command is executed once on the foreground thread.
         # Never give the provider or a cancelled stream access to the schedule.
         reply = reminders.handle(text) if reminders else None
-        query = calendar.route(text) if not reply else None
+        weather, weather_active = weather_context()
+        turn = calendar.route(text, weather_active=weather_active) if not reply else None
         stage = "chat"
-        if query:
-            dev.show("Route", f"local calendar ({query.kind})")
-            response = nullcontext(calendar.chunks(query, tts))
+        if turn:
+            dev.show("Route", f"local calendar ({turn.query.kind})")
+            response = nullcontext(turn.chunks(tts, weather))
         else:
-            calendar.previous = None
+            calendar.clear()
             dev.show("You", text)
             if reply:
                 dev.show("Route", "local schedule")
@@ -130,13 +131,17 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
         finally:
             if reminders and not spoke:
                 reminders.commands.pending = None
+                reminders.commands.last_kind = None
         if reply and spoke:
             dev.show("Somi", reply)
         if not spoke:
             logger.info("no_speakable_reply")
             return False
-        if query and query.kind != "help":
-            calendar.previous = query
+        if turn or reply:
+            reset_weather(home=bool(turn and turn.query.kind == "weather" and turn.prior.instant))
+        if turn and turn.query.kind not in ("help", "weather"):
+            calendar.previous = turn.query
+            calendar.focus = turn.result
     except PipelineError as failure:
         # Leave the chat context before handling failures so history rolls back.
         return _failed(failure.stage, failure.error)
@@ -164,6 +169,9 @@ def _deliver(tts, reminders):
 
 
 def conversation(tts, follow_up_sec, *, wait_for_wake=False, reminders=None):
+    reset_weather()
+    if reminders:
+        reminders.commands.last_kind = None
     calendar = VoiceCalendar()
     completed = run_turn(tts, first=wait_for_wake, reminders=reminders, calendar=calendar)
     while completed and follow_up_sec:

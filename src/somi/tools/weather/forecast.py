@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from .client import number
 from .conditions import condition
+from .hour import render_hour
 from .responses import current, daily
 
 WEEK = "monday tuesday wednesday thursday friday saturday sunday".split()
@@ -57,9 +58,20 @@ def _hours(data, target, now, imperial):
     return {"day": target.isoformat(), "unit": "F" if imperial else "C", "hours": rows}
 
 
-def describe(data, day, detail, imperial, instant=None):
+def describe(data, day, detail, imperial, instant=None, *, at=None):
     tz = ZoneInfo(data["timezone"])
     now = (instant or datetime.now(tz)).astimezone(tz).replace(tzinfo=None)
+    if at is not None:
+        target = at.astimezone(tz)
+        if target.replace(tzinfo=None) < now.replace(minute=0, second=0, microsecond=0):
+            return "That hour has already passed."
+        if target.date().isoformat() not in data["daily"]["time"]:
+            return "That date is outside the available forecast."
+        hours = _hours(data["hourly"], target.date(), now, imperial)["hours"]
+        matches = [row for row in hours if row["hour"] == target.hour]
+        if len(matches) != 1:
+            return "I couldn't find a reliable forecast for that hour."
+        return render_hour(matches[0], target, imperial)
     if day == "now" and detail in ("summary", "wind"):
         row = data["current"]
         if datetime.fromisoformat(row["time"]).date() != now.date():

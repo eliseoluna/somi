@@ -88,7 +88,13 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 - [x] 3.3.5C. Answer [calendar questions](README.md#ask-about-your-calendar)
   with local voice routing, date follow-ups and privacy filtering.
   Validate live EarPods input and playback before connecting calendar views.
-- [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.
+- [x] 3.3.6A. Expand local English phrasing for calendars, forecasts, timers
+  and reminders.
+- [x] 3.3.6B. Carry time references across calendar and weather questions.
+  Test follow-ups, ambiguity, topic changes and interruptions offline.
+- [ ] 3.3.6C. Validate multi-tool permissions and failure recovery, including
+  expired Google credentials and live follow-ups on EarPods.
+- [ ] 3.3.6D. Measure capture, transcription, provider and speech latency.
 
 ### Desktop application
 

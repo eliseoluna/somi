@@ -16,6 +16,13 @@ class ParseTests(unittest.TestCase):
         q = parse("What's on my calendar today")
         self.check(q, "schedule", "today", "")
 
+    def test_conversational_schedule(self):
+        for text in ("Do I have anything going on tomorrow?", "How busy am I tomorrow?",
+                     "What's tomorrow looking like?", "Anything planned tomorrow?",
+                     "What does tomorrow look like?"):
+            with self.subTest(text=text):
+                self.check(parse(text), "schedule", "tomorrow", "")
+
     def test_next_appointment(self):
         q = parse("When is my next appointment")
         self.check(q, "next", "", "")
