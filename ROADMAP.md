@@ -19,7 +19,7 @@ Checked items have an implementation. Hardware and provider checks are listed se
 - [x] Detect speech locally with Silero.
 - [x] Interrupt playback with a replacement question.
 - [x] Allow follow-ups without repeating the wake word.
-- [ ] Validate a production wake model. A synthetic candidate exists. Keep the
+- [ ] Validate a production wake model. Synthetic and personal candidates exist. Keep the
   bundled detector until real-world performance supports a change.
 
 ## Phase 2.5 — Conversation polish · in progress
@@ -34,8 +34,9 @@ Checked items have an implementation. Hardware and provider checks are listed se
 - [ ] Compare wake recall, clipped first words and false wakes per hour on real
   EarPods speech, ordinary conversation and background noise. Initial live
   trials found missed wake-plus-question attempts. Use the [local check](README.md#check-the-wake-word-locally)
-  for more trials and longer background measurements. Verify first-word
-  capture separately in the voice loop.
+  for more trials and longer background measurements. Offline replay
+  preserved first words on both held-out questions. Live handoff and
+  sustained false-wake measurements remain open.
 
 Before closing this phase, run the offline suite and a live Windows session.
 Check early interruptions, multiple follow-ups, silence, a provider failure,
@@ -49,8 +50,8 @@ gaps between sentences against the sequential implementation.
 - [x] Batch 2. Trim desktop dependencies, verify a clean install and align
   default endpoints, configuration paths and model downloads.
 - [x] Batch 3. Repair desktop service management and harden remote TTS.
-- [ ] Batch 4. Keep audio across the wake-to-record transition and evaluate
-  personalized wake training using the outstanding Phase 2.5 checks.
+- [x] Batch 4. Share the wake and capture stream, train a personal candidate
+  and compare on held-out speech. Longer live checks remain in Phase 2.5.
 - [ ] Batch 5. Set up CI, review distribution licensing and update documentation.
 
 ## Phase 3 — Personal assistant · planned

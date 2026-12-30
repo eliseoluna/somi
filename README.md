@@ -132,7 +132,7 @@ The tests simulate microphone input, playback and API requests. They do not requ
 
 Close any running Somi voice loop. Run this command from the repository root
 and wait for "Listening". It uses the selected microphone and compares the
-bundled detector with the candidate if available. Audio stays in memory. The
+bundled detector with available synthetic and personal candidates. Audio stays in memory. The
 check does not transcribe speech, contact a provider or change your settings.
 
 ```powershell
@@ -153,6 +153,40 @@ sessions before comparing models.
 ```powershell
 .\.venv\Scripts\python.exe check_wake.py --background --seconds 600
 ```
+
+### Personal wake training
+
+Run `.\.venv\Scripts\python.exe record_wake.py` from PowerShell. Each click
+records four seconds. Read the prompt once or stay silent for a room sample.
+Previous lets you redo a prompt. The recorder resumes at the first missing
+clip. It keeps unencrypted WAV files in `wake-training` under the Somi config
+directory. Keep this folder private. Only record people who agree to participate.
+
+Install the ONNX export tools as shown below. Run these commands from the
+repository root. Training can take several minutes on CPU.
+
+```powershell
+$env:PYTHONPATH = "build\wake-tools"
+.\.venv\Scripts\python.exe personalize_wake.py
+.\.venv\Scripts\python.exe personalize_wake.py --evaluate-only
+```
+
+The first 12 prompts are for training, the final six for testing. A room clip
+with detected speech is excluded from noise mixing. The script combines local
+clips with synthetic examples, verifies the ONNX export and writes
+`wake-training/hey_somi_personal.onnx`. Retraining replaces this file.
+Use `check_wake.py` for additional comparisons. To try the candidate for one
+PowerShell session with the default Windows config directory, run
+
+```powershell
+$env:SOMI_WAKE_WORD = "$HOME\.config\somi\wake-training\hey_somi_personal.onnx"
+.\Run-Somi.cmd
+Remove-Item Env:SOMI_WAKE_WORD
+```
+
+Normal operation needs only the model. You can delete the local training
+and test clips after evaluation. Repeating the evaluation requires the test
+clips. The six examples alone cannot establish real-world accuracy.
 
 ### Experimental wake retraining
 

@@ -1,6 +1,7 @@
 """Streaming speech detection with faster-whisper's bundled Silero v6 model."""
 
 from collections import deque
+from contextlib import nullcontext
 from math import ceil
 
 import numpy as np
@@ -31,9 +32,9 @@ class VoiceDetector:
         return scores.item()
 
 
-def microphone():
+def microphone(blocksize=FRAME):
     return sd.RawInputStream(
-        samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=FRAME
+        samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=blocksize
     )
 
 
@@ -71,18 +72,24 @@ class Utterance:
         return np.concatenate(self.frames)[:cap]
 
 
-def record_until_silence(silence_sec=1.3, max_sec=20.0, start_timeout_sec=4.0) -> np.ndarray:
+def record_until_silence(silence_sec=1.3, max_sec=20.0, start_timeout_sec=4.0,
+                         *, stream=None, preroll=None) -> np.ndarray:
     """Allow an onset at the deadline to finish confirmation."""
     if min(silence_sec, max_sec, start_timeout_sec) <= 0:
         raise ValueError("Recording timeouts must be positive.")
     start_limit = ceil(min(start_timeout_sec, max_sec) * SAMPLE_RATE / FRAME)
     speech = Utterance()
+    if preroll is not None:
+        # Keep the newest complete frames. Never count wake audio as speech.
+        tail = preroll[len(preroll) % FRAME:].astype(np.float32) / 32768.0
+        speech.preroll.extend(tail.reshape(-1, FRAME))
     end = min(ceil(max_sec * SAMPLE_RATE / FRAME), start_limit + speech.onset_frames - 1)
-    with microphone() as stream:
+    source = microphone() if stream is None else nullcontext(stream)
+    with source as stream:
         for count in range(1, end + 1):
             speech.feed(read_frame(stream))
             if speech.frames:
-                remaining = max_sec - (count - len(speech.frames)) * FRAME / SAMPLE_RATE
+                remaining = max_sec - max(0, count - len(speech.frames)) * FRAME / SAMPLE_RATE
                 return speech.finish(stream, silence_sec, remaining)
             if count >= start_limit and not speech.voiced:
                 break

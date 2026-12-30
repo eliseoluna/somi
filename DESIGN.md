@@ -16,6 +16,11 @@ possible features. The roadmap tracks implementation.
 | Conversation | `main.py`, `llm.py` | Stream DeepSeek Flash through the OpenAI-compatible client. |
 | Speech | `sentences.py`, `tts/`, `play.py` | Split at sentence boundaries, synthesize with local Kokoro and resample to the default output rate. |
 
+Wake detection and first capture share a single open input stream. The
+last two 80 ms blocks supply up to five 32 ms frames of pre-roll. Only
+post-trigger frames count toward Silero onset. The rolling buffer expires
+as new samples arrive. Release the stream before transcription.
+
 After "Hey Somi", allow four seconds for speech to start. Three consecutive
 voiced frames confirm onset. Capture ends after about 1.3 seconds of silence
 or 20 seconds total. Silence and blank transcripts stay local.
@@ -98,6 +103,11 @@ dedicated bearer token and serializes inference in a worker thread. The
 systemd unit listens on loopback. Use a tunnel or an HTTPS reverse proxy.
 
 ## Wake model validation
+
+The optional [personal training workflow](README.md#personal-wake-training)
+keeps labeled audio and the resulting ONNX model in the local Somi config
+directory. Only explicit recording actions save audio. The final six prompts
+are reserved for evaluation.
 
 The bundled model remains experimental. [Synthetic retraining](README.md#experimental-wake-retraining)
 produces a separate candidate. It improved isolated wake detection but missed

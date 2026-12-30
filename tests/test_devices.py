@@ -46,6 +46,7 @@ class DeviceTests(unittest.TestCase):
         self.enterContext(patch.object(main, "logger", Mock()))
         self.enterContext(patch.object(main, "get_tts_backend"))
         self.enterContext(patch.object(main.settings, "get", return_value="5"))
+        self.enterContext(patch.object(main, "microphone"))
         self.enterContext(patch.object(main, "configure_input", side_effect=sd.PortAudioError()))
         recover = self.enterContext(patch.object(main, "recover_input"))
         wake = self.enterContext(patch.object(

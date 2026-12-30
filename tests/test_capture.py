@@ -51,3 +51,14 @@ class CaptureTests(unittest.TestCase):
         for _ in range(20):
             frame = rng.normal(0, .12, capture.FRAME).astype(np.float32)
             self.assertLess(detector(frame), .5)
+
+    def test_wake_buffer_cannot_trigger_transcription(self):
+        _, audio = self.record([0] * 125, preroll=np.ones(2560, np.int16) * 3000)
+        self.assertFalse(audio.size)
+
+    def test_partial_wake_frame_preserves_newest_samples(self):
+        for length, full, remainder in [(0, 0, 0), (100, 0, 100), (700, 1, 188), (1280, 2, 256)]:
+            tail = np.arange(length, dtype=np.int16)
+            _, audio = self.record([1000] * 3 + [0], preroll=tail, silence_sec=.032)
+            self.assertEqual(audio.size, (full + 4) * capture.FRAME)
+            np.testing.assert_array_equal(audio[:full * capture.FRAME] * 32768, tail[remainder:])

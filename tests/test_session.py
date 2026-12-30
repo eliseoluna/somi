@@ -15,6 +15,7 @@ from somi import llm, main
 
 class SessionTests(unittest.TestCase):
     def test_rate_limit_then_success_then_stop(self):
+        self.enterContext(patch.object(main, "microphone"))
         self.enterContext(patch.object(main, "configure_input"))
         requests = []
 

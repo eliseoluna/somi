@@ -8,6 +8,7 @@ build/
 .env
 *.key
 *.wav
+wake-training/
 *.mp3
 .DS_Store
 config.toml

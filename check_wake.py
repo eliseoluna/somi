@@ -7,6 +7,7 @@ import numpy as np
 import sounddevice as sd
 from openwakeword.model import Model
 
+from somi import settings
 from somi.capture import FRAME as VAD_FRAME, VoiceDetector
 from somi.devices import configure_input, read_input
 from somi.wake import FRAME, THRESHOLD
@@ -92,6 +93,9 @@ def main():
     candidate = ROOT / "build/wake/hey_somi_candidate.onnx"
     if candidate.is_file():
         paths.append(candidate)
+    personal = settings.config_dir() / "wake-training/hey_somi_personal.onnx"
+    if personal.is_file():
+        paths.append(personal)
     model = Model(wakeword_models=list(map(str, paths)), inference_framework="onnx")
     results = measure(model, args.seconds)
     if args.background:

@@ -11,7 +11,7 @@ import soundfile as sf
 from openai import OpenAIError
 
 from somi import settings
-from somi.capture import record_until_silence
+from somi.capture import microphone, record_until_silence
 from somi.devices import configure_input, recover_input
 from somi.llm import ChatError, stream_chat
 from somi.play import Interrupted, monitor_response, play
@@ -19,7 +19,7 @@ from somi.pipeline import PipelineError, speak
 from somi.stt import transcribe
 from somi.tts import get_tts_backend
 from somi.tts.base import TTSEngine
-from somi.wake import listen_for_wake_word
+from somi.wake import FRAME as WAKE_FRAME, listen_for_wake_word
 
 logger = logging.getLogger(__name__)
 
@@ -46,14 +46,24 @@ def is_stop_command(text: str) -> bool:
     return words in {"stop", "never mind", "nevermind", "go to sleep"}
 
 
-def run_turn(tts: TTSEngine, start_timeout_sec=4.0) -> bool:
+def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False) -> bool:
     audio = None
+    start = None
+    if first:
+        with microphone(blocksize=WAKE_FRAME) as stream:
+            recent = listen_for_wake_word(stream=stream)
+            start = perf_counter()
+            logger.info("recording")
+            audio = record_until_silence(
+                stream=stream, preroll=recent, start_timeout_sec=start_timeout_sec
+            )
     while True:
         try:
-            return _respond(tts, audio, start_timeout_sec)
+            return _respond(tts, audio, start_timeout_sec, start)
         except Interrupted as interruption:
             logger.info("interrupted")
             audio = interruption.audio
+            start = None
 
 
 def _failed(stage, error):
@@ -65,8 +75,9 @@ def _failed(stage, error):
     return False
 
 
-def _respond(tts, audio, start_timeout_sec):
-    start = perf_counter()
+def _respond(tts, audio, start_timeout_sec, start=None):
+    if start is None:
+        start = perf_counter()
     stage = "capture"
     try:
         if audio is None:
@@ -104,12 +115,11 @@ def _respond(tts, audio, start_timeout_sec):
     return True
 
 
-def conversation(tts, follow_up_sec):
-    logger.info("recording")
-    timeout = 4.0
-    while run_turn(tts, timeout) and follow_up_sec:
+def conversation(tts, follow_up_sec, *, wait_for_wake=False):
+    completed = run_turn(tts, first=wait_for_wake)
+    while completed and follow_up_sec:
         logger.info("listening_for_follow_up")
-        timeout = follow_up_sec
+        completed = run_turn(tts, follow_up_sec)
 
 
 def main() -> None:
@@ -130,8 +140,7 @@ def main() -> None:
         while True:
             try:
                 logger.info("listening_for_wake_word")
-                listen_for_wake_word()
-                conversation(tts, follow_up)
+                conversation(tts, follow_up, wait_for_wake=True)
             except sd.PortAudioError:
                 # Unwind all input/output contexts before refreshing devices.
                 recover_input(logger)

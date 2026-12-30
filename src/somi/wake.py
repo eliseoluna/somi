@@ -1,5 +1,7 @@
 """Wake word detection for Somi using openWakeWord."""
 
+from collections import deque
+from contextlib import nullcontext
 from functools import lru_cache
 
 import numpy as np
@@ -24,9 +26,10 @@ def _get_model(wake_word: str) -> Model:
 def listen_for_wake_word(
         wake_word: str | None = None,
         threshold: float = THRESHOLD,
-) -> None:
+        *, stream=None,
+) -> np.ndarray:
     """
-    Blocks until the wake word is detected.
+    Return at most 160 ms of recent PCM for the first utterance.
 
     Args:
         wake_word: Name of a built-in wake word model (e.g. "hey_jarvis",
@@ -41,25 +44,21 @@ def listen_for_wake_word(
     model.reset()  # Discard prior audio and predictions between turns.
     prediction_key = next(iter(model.models))
 
-    stream = sd.RawInputStream(
-        channels=1,
-        samplerate=16000,
-        dtype="int16",
-        blocksize=FRAME,
+    source = nullcontext(stream) if stream is not None else sd.RawInputStream(
+        channels=1, samplerate=16000, dtype="int16", blocksize=FRAME,
     )
-
-
-    with stream:
+    recent = deque(maxlen=2)
+    with source as mic:
         while True:
-            data, _ = read_input(stream, FRAME)
-            frame = np.frombuffer(data, dtype=np.int16)
+            data, overflow = read_input(mic, FRAME)
+            if overflow:
+                recent.clear()
+                model.reset()
+            frame = np.frombuffer(data, dtype=np.int16).copy()
+            recent.append(frame)
+            if model.predict(frame)[prediction_key] >= threshold:
+                return np.concatenate(recent)
 
-            prediction = model.predict(frame)
-            score = prediction[prediction_key]
 
-            if score >= threshold:
-                return
-
-# Test block
 if __name__ == "__main__":
     listen_for_wake_word()

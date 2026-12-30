@@ -1,5 +1,6 @@
 """Train a separate experimental Hey Somi detector using local Kokoro voices."""
 
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -80,14 +81,14 @@ def training_examples(voices):
             yield shifted, False
 
 
-def fit(voices):
+def fit(voices, extra=()):
     from openwakeword.utils import AudioFeatures
     from sklearn.neural_network import MLPClassifier
     from threadpoolctl import threadpool_limits
 
     extractor = AudioFeatures()
     batches, labels, clips = [], [], []
-    for clip, label in training_examples(voices):
+    for clip, label in chain(training_examples(voices), extra):
         clips.append(clip)
         labels.append(label)
         if len(clips) == 48:
