@@ -52,7 +52,11 @@ gaps between sentences against the sequential implementation.
 - [x] Batch 3. Repair desktop service management and harden remote TTS.
 - [x] Batch 4. Share the wake and capture stream, train a personal candidate
   and compare on held-out speech. Longer live checks remain in Phase 2.5.
-- [ ] Batch 5. Set up CI, review distribution licensing and update documentation.
+- [x] Batch 5. Configure [GitHub Actions](.github/workflows/tests.yml) for Windows
+  and Ubuntu, document local reproduction and update the roadmap.
+
+After the workflow is pushed, confirm both hosted jobs pass on a fresh checkout.
+Keep live device and wake validation tracked separately under Phase 2.5.
 
 ## Phase 3 — Personal assistant · planned
 

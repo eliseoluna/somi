@@ -26,6 +26,15 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(os.environ["SOMI_LLM_API_KEY"], "saved")
         self.assertEqual(os.environ["SOMI_LLM_BASE_URL"], credentials.DEEPSEEK)
 
+    def test_non_windows_prompt_does_not_access_windows_credentials(self):
+        with patch.object(launch, "WINDOWS", False):
+            launch.configure_key()
+        self.prompt.assert_called_once()
+        self.assertIn("session only", self.prompt.call_args.args[0])
+        self.read.assert_not_called()
+        self.save.assert_not_called()
+        self.assertEqual(os.environ["SOMI_LLM_API_KEY"], "dummy")
+
     def test_other_endpoint_never_gets_windows_key(self):
         self.config["base_url"] = "https://example.invalid"
         launch.configure_key()

@@ -58,9 +58,10 @@ printf 'Authorization: Bearer %s\n' "$SOMI_TTS_TOKEN" | curl -fsS -H @- -X POST 
 
 ## Offline API tests
 
-With FastAPI, httpx, NumPy and soundfile available, run
-`python -m unittest discover -s server -v` from the repository root.
-The tests replace GPU inference with a synthetic model.
+From the repository root, use `uv sync --locked --group server-test` and
+`uv run --offline --no-sync python -m unittest discover -s server -v`.
+The [CI workflow](../.github/workflows/tests.yml) uses the same suite on
+Windows and Ubuntu. The tests replace GPU inference with a synthetic model.
 
 ## Deployment notes
 

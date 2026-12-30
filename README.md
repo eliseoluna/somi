@@ -128,6 +128,33 @@ Run the offline tests from the repository root in PowerShell.
 
 The tests simulate microphone input, playback and API requests. They do not require credentials.
 
+### GitHub Actions
+
+[Somi tests](.github/workflows/tests.yml) runs on pull requests and pushes
+to `master` or `main`. In GitHub, open **Actions → Somi tests** and select a
+run to see the Windows and Ubuntu results. Each runner checks the locked
+Python 3.11 environment, launcher, desktop tests and speech server tests.
+Ubuntu also checks the syntax of `setup.sh`.
+
+To reproduce the checks with uv from the repository root, run these commands.
+On Windows, use `.\.uv\uv.exe` in place of `uv` if you used `setup.cmd`.
+On Ubuntu, install `libportaudio2` and `libsndfile1` first.
+
+```sh
+uv sync --locked --python 3.11 --group server-test
+uv pip check
+uv run --offline --no-sync somi --help
+uv run --offline --no-sync python -m unittest discover -s tests -v
+uv run --offline --no-sync python -m unittest discover -s server -v
+```
+
+The dependency installation needs network access on a fresh runner. The tests
+use synthetic input and a simulated GPU model. They skip model provisioning
+and require no personal recordings, provider keys or live services. The
+optional `server-test` group keeps FastAPI out of normal desktop installs.
+A passing run still leaves physical EarPods, real providers and GPU inference
+for manual testing.
+
 ### Check the wake word locally
 
 Close any running Somi voice loop. Run this command from the repository root

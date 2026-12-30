@@ -5,6 +5,15 @@ primary development target. See [setup and usage](README.md) and the
 [development roadmap](ROADMAP.md). Later design sketches below describe
 possible features. The roadmap tracks implementation.
 
+## Automated verification
+
+The [test workflow](.github/workflows/tests.yml) runs both offline suites on
+Windows and Ubuntu with Python 3.11. Each job installs from the same lockfile
+with the optional server test dependencies. Model downloads, voice enrollment
+and live endpoints stay outside CI. The workflow has read-only repository
+permissions and no publishing or deployment steps. See the
+[local commands](README.md#github-actions) for reproducing a failure.
+
 ## Windows voice path
 
 | Step | Module | Behavior |

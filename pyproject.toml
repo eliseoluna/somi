@@ -17,6 +17,9 @@ dependencies = [
     "pywin32>=306 ; sys_platform == 'win32'",
 ]
 
+[dependency-groups]
+server-test = ["fastapi>=0.115", "httpx>=0.27", "numpy>=1.26", "soundfile>=0.12"]
+
 [project.scripts]
 somi = "somi.launch:main"
 
