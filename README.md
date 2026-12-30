@@ -44,6 +44,38 @@ openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
 
+### Google Calendar on Windows
+
+Calendar access is optional. Somi currently supports connecting, checking
+and disconnecting one Google account. Calendar questions by voice are
+planned for 3.3.5C. Normal voice startup does not contact Google Calendar.
+
+1. Create a **dedicated Somi project** in [Google Cloud](https://console.cloud.google.com/)
+   and enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com).
+   Use a separate project because [revocation affects all grants for the project](https://developers.google.com/identity/protocols/oauth2/native-app#tokenrevoke).
+2. In Google Auth Platform, configure branding and audience. For a personal
+   account choose External and add your Google address as a test user.
+   Under Data Access add `https://www.googleapis.com/auth/calendar.events.owned.readonly`.
+   This permits reading events on calendars you own. Somi queries only the primary one.
+3. Under Clients, [create a Desktop app OAuth client](https://developers.google.com/workspace/guides/create-credentials#desktop-app).
+   Download the client JSON and save it as
+   `%USERPROFILE%\.config\somi\google-calendar.json`, or use the Somi directory
+   under your absolute `XDG_CONFIG_HOME`. Keep it private and outside Git.
+4. From PowerShell in the repository, run `.\Run-Somi.cmd --calendar connect`.
+   Review the permissions in your browser and finish within three minutes.
+   Check the terminal for the result. You can remove the JSON after connecting.
+   Keep a secure copy for reconnecting.
+
+Run `.\Run-Somi.cmd --calendar status` to check access online without reading
+event details. If your external app is in Testing, Google [expires the refresh
+token after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+Run the connect command again to renew access.
+
+Run `.\Run-Somi.cmd --calendar disconnect` before switching accounts.
+This removes the saved Windows credential and requests revocation at Google.
+If offline or revocation fails, [remove access manually](https://myaccount.google.com/connections).
+The DeepSeek key is independent. These commands exit without starting speech.
+
 ### Time, dates and calculations
 
 Common English requests with numeric digits can skip the LLM entirely. Try

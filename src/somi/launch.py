@@ -58,6 +58,8 @@ def main() -> None:
     parser.add_argument("--dev", action="store_true",
                         help="Show transcripts, routes, timings and replies in this terminal for this run")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--calendar", choices=("connect", "status", "disconnect"),
+                       help="Manage read-only Google Calendar access on Windows and exit")
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
     group.add_argument("--clear-history", action="store_true", help="Delete saved conversations and exit")
@@ -66,9 +68,15 @@ def main() -> None:
     parser.add_argument("--fact", action="append", default=[], metavar="KEY",
                         help="Share a facts.toml entry with the provider this session (up to three)")
     args = parser.parse_args()
-    if args.fact and (args.set_key or args.forget_key or args.clear_history):
+    if args.fact and (args.set_key or args.forget_key or args.clear_history or args.calendar):
         parser.error("--fact can only be used when starting a conversation.")
     try:
+        if args.calendar:
+            if not WINDOWS:
+                parser.error("Google Calendar requires Windows Credential Manager.")
+            from somi.calendar.google import command
+            print(command(args.calendar, settings.config_dir() / "google-calendar.json"))
+            return
         if args.set_key or args.forget_key:
             if not WINDOWS:
                 parser.error("Key storage requires Windows.")

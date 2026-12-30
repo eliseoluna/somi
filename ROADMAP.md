@@ -81,8 +81,9 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 - [x] 3.3.5A. Define the [calendar manager](DESIGN.md#calendar-integration),
   provider interface, shared event types and availability calculations.
   Test overlaps, all-day events, recurrence and time zones with synthetic data.
-- [ ] 3.3.5B. Connect Google Calendar first. Add read-only OAuth, secure token
-  storage, connection status and disconnect controls.
+- [x] 3.3.5B. Connect [Google Calendar](README.md#google-calendar-on-windows)
+  with read-only OAuth, Windows Credential Manager, status and disconnect commands.
+  Live sign-in, primary calendar reads and revocation still need verification.
 - [ ] 3.3.5C. Answer schedule, next-event and availability questions. Verify
   follow-ups and privacy filtering before connecting calendar views.
 - [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.

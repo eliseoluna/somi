@@ -321,16 +321,19 @@ unique within the provider. The manager ignores cancelled instances and
 identical duplicates. Conflicting copies or a failed read from any provider
 raise `CalendarUnavailable` so callers cannot mistake missing data for free time.
 
-Google Calendar will be the first live provider. The remaining steps are
-shared by the voice and desktop interfaces.
+The Windows launcher offers [Google connection controls](README.md#google-calendar-on-windows).
+Desktop OAuth uses the system browser, a random loopback port, state and
+PKCE. Only the client credentials and refresh token persist in a dedicated
+Windows Credential Manager entry. Access tokens stay in memory. The Google
+adapter requests expanded occurrences from the primary calendar with a
+restricted field list. Status requests only the time zone. Disconnect removes
+the credential locally and attempts Google revocation. The same controls
+belong in the unified Somi desktop application.
 
-1. Start with read-only Google authorization in the browser. Keep tokens in
-   Windows Credential Manager. Provide connection status and disconnect
-   controls in Somi. Never require a second tray application.
-2. Handle schedule, next-event and free/busy queries locally where possible.
+1. Handle schedule, next-event and free/busy queries locally where possible.
    Use busy intervals for availability. Keep event titles, descriptions,
    locations and attendees out of cloud context and saved chats by default.
-3. Add creating and editing events after the main window can preview changes.
+2. Add creating and editing events after the main window can preview changes.
    Request write access separately. Require confirmation of the calendar,
    event, date, time zone and affected recurrence before each write. Make
    attendee notifications and deletions explicit. Enforce this in the core

@@ -1,4 +1,4 @@
-"""Windows Credential Manager storage scoped to Somi's DeepSeek account."""
+"""Windows Credential Manager storage for separate Somi services."""
 
 import sys
 
@@ -15,9 +15,9 @@ TARGET = "Somi/https://api.deepseek.com"
 DEEPSEEK = "https://api.deepseek.com"
 
 
-def read() -> str:
+def read(*, target: str = TARGET) -> str:
     try:
-        entry = win32cred.CredRead(TARGET, win32cred.CRED_TYPE_GENERIC)
+        entry = win32cred.CredRead(target, win32cred.CRED_TYPE_GENERIC)
     except pywintypes.error as exc:
         if exc.winerror == ERROR_NOT_FOUND:
             return ""
@@ -25,19 +25,19 @@ def read() -> str:
     return entry["CredentialBlob"].decode("utf-16-le")
 
 
-def save(key: str) -> None:
+def save(key: str, *, target: str = TARGET) -> None:
     win32cred.CredWrite({
         "Type": win32cred.CRED_TYPE_GENERIC,
-        "TargetName": TARGET,
+        "TargetName": target,
         "UserName": "Somi",
         "CredentialBlob": key,
         "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
     })
 
 
-def forget() -> None:
+def forget(*, target: str = TARGET) -> None:
     try:
-        win32cred.CredDelete(TARGET, win32cred.CRED_TYPE_GENERIC)
+        win32cred.CredDelete(target, win32cred.CRED_TYPE_GENERIC)
     except pywintypes.error as exc:
         if exc.winerror != ERROR_NOT_FOUND:
             raise

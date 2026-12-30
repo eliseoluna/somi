@@ -16,4 +16,6 @@ config.toml.*.bak
 history.sqlite3*
 reminders.sqlite3*
 facts.toml
+google-calendar.json
+client_secret*.json
 .uv/
