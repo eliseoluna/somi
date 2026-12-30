@@ -3,7 +3,7 @@
 import re
 
 _ENDINGS = ".!?…"
-_CLOSERS = "\"')]}»”’"
+_CLOSERS = "\"')]}»”’*"
 _OPENERS = "\"'“‘([{«"
 
 _ALWAYS_ABBREV = {

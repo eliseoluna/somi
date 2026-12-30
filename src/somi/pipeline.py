@@ -1,14 +1,18 @@
 """Bounded, ordered speech pipeline. Only the caller touches playback."""
 
 from queue import Empty, Full, Queue
-from threading import Event, Lock, Thread
+from threading import BoundedSemaphore, Event, Lock, Thread
 from time import perf_counter
 
 from somi.sentences import split_ready, split_sentences
 from somi.speech_normalizer import clean_chunk, normalize_sentence
+from somi.tts import remote
 
 # A cancelled native synthesis call may still be returning on the previous turn.
 _engine_lock = Lock()
+# Each HTTP call owns its client. Allow one replacement alongside a stale
+# request without building an unbounded queue on a stalled server.
+_remote_slots = BoundedSemaphore(2)
 
 
 class PipelineError(Exception):
@@ -77,7 +81,10 @@ def speak(chunks, tts, play, listen, timings, captured):
                 if item is None or isinstance(item, PipelineError):
                     send(audio, item)
                     return
-                with _engine_lock:
+                gate = _remote_slots if tts is remote else _engine_lock
+                if not gate.acquire(blocking=tts is not remote):
+                    raise TimeoutError("Remote speech is busy.")
+                try:
                     if cancelled.is_set():
                         return
                     started = perf_counter()
@@ -86,6 +93,8 @@ def speak(chunks, tts, play, listen, timings, captured):
                         ready = perf_counter()
                         timings["first_synthesis_ms"] = round((ready - started) * 1000)
                         timings["first_audio_ms"] = round((ready - captured) * 1000)
+                finally:
+                    gate.release()
                 if not send(audio, wav):
                     return
         except Exception as error:

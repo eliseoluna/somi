@@ -174,7 +174,9 @@ a Whisper language code. `SOMI_STT_LANGUAGE` overrides that setting. This
 only affects transcription. The prompt and speech formatting use English.
 
 Somi expands dollar amounts, percentages, temperatures and common arithmetic
-operators for playback. History keeps the original reply. If transcription,
+operators for playback. It reads decimals digit by digit after “point” and
+uses “about” when rounding long temperature readings to two decimal places.
+History keeps the original reply. If transcription,
 synthesis or audio decoding fails, check the logged stage and error type.
 A failed turn returns to wake detection.
 

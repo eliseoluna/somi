@@ -9,6 +9,7 @@ import numpy as np
 from openai import APITimeoutError, AuthenticationError
 
 from somi import main
+from somi.tts import remote
 
 
 class TurnTests(unittest.TestCase):
@@ -68,7 +69,7 @@ class TurnTests(unittest.TestCase):
             yield " price is 3.50. Anything else?"
 
         def synthesize(sentence):
-            if sentence == "The price is 3.50.":
+            if sentence == "The price is 3 point five zero.":
                 ready.set()
             return sentence.encode(), 24000
 
@@ -82,7 +83,7 @@ class TurnTests(unittest.TestCase):
         self.assertTrue(main.run_turn(self.tts))
         self.stream_chat.assert_called_once_with("hello")
         self.assertEqual(self.play.call_args_list, [
-            call(b"Welcome!", 24000), call(b"The price is 3.50.", 24000),
+            call(b"Welcome!", 24000), call(b"The price is 3 point five zero.", 24000),
             call(b"Anything else?", 24000),
         ])
 
@@ -107,7 +108,7 @@ class TurnTests(unittest.TestCase):
         self.stream_chat.return_value = nullcontext(chunks())
         main.run_turn(self.tts)
         self.assertEqual(self.tts.synthesize.call_args_list, [
-            call("Dr. J. Smith paid 3.50."), call('"Why?!"'), call("Wait..."), call("More")
+            call("Dr. J. Smith paid 3 point five zero."), call('"Why?!"'), call("Wait..."), call("More")
         ])
 
     def test_interrupt_replaces_remaining_sentences(self):
@@ -185,6 +186,32 @@ class TurnTests(unittest.TestCase):
         self.assertTrue(finished.wait(2))
         self.play.assert_not_called()
         self.tts.synthesize.assert_called_once_with("One.")
+
+    def test_remote_replacement_does_not_wait_for_stale_request(self):
+        started, release, finished = Event(), Event(), Event()
+
+        def synthesize(text):
+            if text == "Old.":
+                started.set()
+                release.wait(3)
+                finished.set()
+                return b"stale", 24000
+            self.assertFalse(finished.is_set())
+            return b"fresh", 24000
+
+        def listen():
+            self.assertTrue(started.wait(2))
+            raise main.Interrupted(np.ones(16))
+
+        self.monitor.side_effect = [nullcontext(listen), nullcontext(None)]
+        self.stream_chat.side_effect = [nullcontext(["Old."]), nullcontext(["New."])]
+        with patch.object(remote, "synthesize", side_effect=synthesize):
+            try:
+                self.assertTrue(main.run_turn(remote))
+            finally:
+                release.set()
+            self.assertTrue(finished.wait(2))
+        self.play.assert_called_once_with(b"fresh", 24000)
 
     def test_partial_stream_failure_does_not_speak_tail(self):
         def chunks():

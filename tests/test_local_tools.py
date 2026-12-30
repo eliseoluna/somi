@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from somi import llm
+from somi.pipeline import spoken_sentences
 from somi.tools import registry
 from somi.tools.clock import days_until
 from somi.tools.local import local_reply
@@ -31,6 +32,17 @@ class LocalToolsTests(unittest.TestCase):
                     self.assertIn(expected, "".join(chunks))
             self.assertIn("4", llm.chat("2 + 2"))
             api.assert_not_called()
+
+    def test_spoken_decimals_preserve_original_answers_in_history(self):
+        with patch.object(llm.settings, "get", return_value="local"):
+            for text, raw, spoken in (
+                ("What's 18 percent of 245?", "44.1", "The answer is 44 point one."),
+                ("Convert 72 degrees Fahrenheit to Celsius.", "22.222222",
+                 "That's about 22 point two two degrees Celsius."),
+            ):
+                with llm.stream_chat(text) as stream:
+                    self.assertEqual(list(spoken_sentences(stream)), [spoken])
+                self.assertIn(raw, llm._history[-1]["content"])
 
     def test_interrupted_local_turn_is_not_saved(self):
         with patch.object(llm.settings, "get", return_value="local"):

@@ -6,6 +6,19 @@ from somi.pipeline import spoken_sentences
 class SpeechTests(unittest.TestCase):
     def test_all_chunk_boundaries(self):
         cases = [
+            ("$1.5 million", "1 point five million dollars"),
+            ("$3 billion.", "3 billion dollars."),
+            ("$ 2 thousand", "2 thousand dollars"),
+            ("About -17.777778°C.", "About minus 17 point seven eight degrees Celsius."),
+            ("0.0001°C", "0 point zero zero zero one degrees Celsius"),
+            ("The answer is 44.1.", "The answer is 44 point one."),
+            ("−0.05°C", "minus 0 point zero five degrees Celsius"),
+            ("12.50% of .5", "12 point five zero percent of 0 point five"),
+            ("5 * 3 = 15", "5 times 3 equals 15"),
+            ("**2.5** × 3", "2 point five times 3"),
+            ("Rock & roll 24/7.", "Rock and roll twenty four seven."),
+            ("6 / 2", "6 divided by 2"),
+            ("1.2 - 0.3", "1 point two minus 0 point three"),
             ("I’m sure it’s 72°F", "I'm sure it's 72 degrees Fahrenheit"),
             ("$5, or 20% off", "5 dollars, or 20 percent off"),
             ("5 - 2 = 3", "5 minus 2 equals 3"),
@@ -26,6 +39,8 @@ class SpeechTests(unittest.TestCase):
                     self.assertEqual(list(spoken_sentences([text[:i], text[i:]])), [expected])
 
     def test_normalization_after_splitting(self):
+        self.assertEqual(list(spoken_sentences(iter("**44.1.** That's 22.222222 degrees Celsius."))),
+                         ["44 point one.", "That's about 22 point two two degrees Celsius."])
         self.assertEqual(list(spoken_sentences(iter("**It’s $3.50.** Next: 25%."))),
                          ["It's 3 dollars and 50 cents.", "Next: 25 percent."])
 

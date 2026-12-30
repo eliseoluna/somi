@@ -49,8 +49,11 @@ HTTP reader -> up to two queued sentences -> synthesis -> one queued WAV -> play
                                                                          + mic
 ```
 
-The reader owns the HTTP stream. The synthesis worker serializes access to
-the engine across turns. The foreground loop monitors one microphone stream
+The reader owns the HTTP stream. Local Kokoro synthesis is serialized across
+turns. The remote client allows two concurrent requests so a replacement
+can start while an interrupted request finishes. Further requests fail fast
+while both slots are occupied. The server still serializes GPU inference.
+The foreground loop monitors one microphone stream
 while waiting for audio and while playing each sentence. It owns the decision
 to add a completed reply to history. Cancellation discards queued work. A
 blocking network read or native synthesis call can finish in the background.
