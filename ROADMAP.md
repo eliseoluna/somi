@@ -71,7 +71,10 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 - [x] 3.3.3. Add [opt-in Open-Meteo weather](README.md#weather-and-forecasts),
   local shortcuts, conversational follow-ups and caching. Live Tokyo checks
   covered the provider and local synthesis. Live DeepSeek and mic checks remain open.
-- [ ] 3.3.4. Add persistent reminders and timers.
+- [x] 3.3.4. Add [persistent timers and reminders](README.md#timers-and-reminders),
+  daily and weekly repeats, confirmed cancellation and missed-alert recovery.
+  Validate live wake-to-alert timing on EarPods. Background startup and
+  notifications remain future Windows tray work.
 - [ ] 3.3.5. Connect a calendar with read-only access first.
 - [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.
 - [ ] 3.3.7. Benchmark optional semantic routing against shortcuts and DeepSeek.

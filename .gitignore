@@ -14,5 +14,6 @@ wake-training/
 config.toml
 config.toml.*.bak
 history.sqlite3*
+reminders.sqlite3*
 facts.toml
 .uv/

@@ -72,6 +72,41 @@ Set `mode` in the optional `[tools]` section of `config.toml`.
 configured provider. Completed local exchanges can appear in later conversation
 context or saved history. Remote TTS, if enabled, still receives spoken text.
 
+### Timers and reminders
+
+With the default tools mode, say “Hey Somi” and try the following commands.
+
+| Say | Result |
+| --- | --- |
+| “Set a timer for five minutes.” | Starts a countdown. Multiple timers can run together. |
+| “How much time is left?” | Reads active timers and their numbers. |
+| “Remind me in 30 minutes to check the laundry.” | Saves a one-time reminder. |
+| “Remind me tomorrow at 9 AM to call Alex.” | Uses your computer's local clock. |
+| “Remind me every day at noon to stretch.” | Repeats daily. |
+| “Remind me every Friday at 6 PM to water the plants.” | Repeats weekly. |
+| “List my reminders.” | Reads upcoming reminders and their numbers. |
+| “Cancel reminder number two.” | Asks for confirmation. Say “yes” within 30 seconds to cancel the item, including future repeats. |
+
+Use AM or PM for ambiguous hours. Relative durations can be up to 365 days.
+Creation takes effect before the spoken confirmation. If you interrupt it,
+check the list before asking again. With follow-ups disabled, use the wake
+word again to confirm cancellation. “Never mind” leaves the item intact.
+
+**Somi must be running and the computer awake to announce alerts.** Alerts
+wait for a conversation turn to finish. Overdue items are announced when
+Somi resumes listening or starts again. A missed repeating reminder catches
+up once. Failed playback can retry after two minutes. No Windows background
+service or notification is installed. Setting `tools.mode = "off"` at launch
+pauses both schedule commands and announcements.
+
+Recognized commands stay out of LLM requests and conversation history.
+Unsupported phrasing can reach the LLM, which cannot change the schedule.
+The configured speech backend receives announcement and confirmation text,
+including when using remote TTS. Developer mode displays it in the terminal.
+Pending items are stored as unencrypted text in `reminders.sqlite3` in the
+Somi config directory, independently of history retention and deletion.
+Delivered one-time items and confirmed cancellations are removed.
+
 ### Weather and forecasts
 
 Weather is off by default. Add this section to `config.toml` and restart Somi.

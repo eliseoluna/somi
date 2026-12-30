@@ -136,6 +136,20 @@ for this path. Only text goes to the speech pipeline. Tool messages stay
 within the turn. Cancelling playback prevents the history commit and stops
 the reader when it next regains control.
 
+## Local schedule
+
+After transcription the foreground loop handles explicit timer and reminder
+commands before opening a chat stream. No provider tool can mutate the
+schedule. Cancellation requires confirmation of one specific pending item.
+SQLite stores UTC deadlines and recurrence intervals. Daily and weekly repeats
+advance by local calendar days. A transaction reserves due work for two
+minutes and successful playback removes or reschedules it.
+
+Wake detection checks an in-memory deadline between frames. When due, the
+microphone closes before the normal speech pipeline plays the announcement.
+The follow-up window is shortened to the next deadline. Active recordings
+and answers finish first. See [timers and reminders](README.md#timers-and-reminders).
+
 ## Weather
 
 The launcher creates a session-scoped service only when enabled. The registry
