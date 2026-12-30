@@ -7,6 +7,7 @@ from openai import OpenAI
 
 from somi import llm
 from somi.tools import registry
+from somi.tools.weather import Weather, Place
 
 
 def event(delta, reason=None):
@@ -82,6 +83,24 @@ class ToolTests(unittest.TestCase):
         self.assertNotIn("tools", self.requests[0])
         self.handler.assert_not_called()
         self.assertFalse(llm._history)
+
+    def test_streamed_weather_result_excludes_configured_city(self):
+        weather = Weather(Mock(), Place("Private City"), False)
+        self.responses = [
+            fragment(0, '{"day":"tomorrow","detail":"hourly"}', "weather") + event({}, "tool_calls"),
+            event({"content": "Bring an umbrella."}, "stop"),
+        ]
+        with (
+            patch.object(llm, "_weather", weather),
+            patch.object(weather, "lookup", return_value=[{"precipitation_percent": 80}]) as lookup,
+            llm.stream_chat("Should I bring an umbrella tomorrow?", self.client) as stream,
+        ):
+            self.assertEqual(list(stream), ["Bring an umbrella."])
+        lookup.assert_called_once_with(weather.home, "tomorrow", "hourly")
+        self.assertNotIn("Private City", str(self.requests))
+        self.assertIn("precipitation_percent", self.requests[-1]["messages"][-1]["content"])
+        self.assertNotIn("precipitation_percent", str(llm._history))
+        self.assertEqual(llm._history[-1]["content"], "Bring an umbrella.")
 
     def test_tool_answer_interrupted_during_playback(self):
         self.responses = [self.call, event({"content": "Forty two."}, "stop")]

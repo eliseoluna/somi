@@ -10,6 +10,7 @@ import tempfile
 import openwakeword
 
 from somi import settings
+from somi.config_upgrade import upgrade
 
 ROOT = Path(__file__).resolve().parent
 WAKE_URL = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
@@ -48,10 +49,16 @@ def install_files(directory, base_url, files):
 
 
 def create_config(path, deepseek):
-    if path.exists():
-        print(f"Keeping existing configuration at {path}")
-        return
     template = (ROOT / "config.example.toml").read_text(encoding="utf-8")
+    if path.exists():
+        # Use the runtime defaults for missing keys, even on Windows.
+        # Only a brand new Windows installation selects DeepSeek.
+        backup = upgrade(path, template)
+        if backup:
+            print(f"Added missing settings to {path}. Backup saved at {backup}")
+        else:
+            print(f"Configuration already up to date at {path}")
+        return backup
     if deepseek:
         # Replace just the provider section. Preserve later sections and comments.
         head, _, rest = template.partition("[llm]\n")
@@ -62,7 +69,7 @@ def create_config(path, deepseek):
 backend = "api"
 base_url = "https://api.deepseek.com"
 model = "deepseek-flash"
-api_key = ""
+# Use Windows Credential Manager or SOMI_LLM_API_KEY for credentials.
 """ + marker + tail
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as stream:
@@ -83,8 +90,13 @@ def provision(home, config, deepseek):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--deepseek", action="store_true")
-    parser.add_argument("--wake-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--wake-only", action="store_true")
+    mode.add_argument("--config-only", action="store_true", help="Update configuration without downloading models")
     args = parser.parse_args()
+    if args.config_only:
+        create_config(settings.config_path(), args.deepseek)
+        return
     install_files(Path(openwakeword.__file__).parent / "resources/models", WAKE_URL, WAKE_FILES)
     if args.wake_only:
         return

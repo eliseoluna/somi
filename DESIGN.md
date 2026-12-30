@@ -77,8 +77,10 @@ Set `audio.interruptible = false` to disable interruption monitoring and
 
 ## Configuration and data flow
 
-- `setup.cmd` provisions a new Windows config for DeepSeek Flash and preserves
-  existing files. Environment variables (`SOMI_<SECTION>_<KEY>`) override
+- `setup.cmd` provisions a new Windows config for DeepSeek Flash. Both installers
+  merge missing settings into existing files using the shared template.
+  `config_upgrade.py` validates the result, verifies a timestamped backup and
+  replaces the file only when needed. Environment variables (`SOMI_<SECTION>_<KEY>`) override
   the TOML configuration, then built-in defaults apply. Both installers use
   `settings.config_dir()` for models and `settings.config_path()` for TOML.
   An absolute `XDG_CONFIG_HOME` replaces `~/.config`. `SOMI_CONFIG` selects
@@ -118,7 +120,8 @@ Set `audio.interruptible = false` to disable interruption monitoring and
 
 The reader checks local shortcuts before opening an LLM connection. The
 registry supplies both the provider schemas and local argument checks.
-Only automatic tools with no network access are eligible. No model-provided
+Automatic tools run locally. The only network exception is the explicit
+weather capability described below. No model-provided
 name is resolved through imports, shell commands or Python evaluation.
 
 For [provider tool calls](README.md#time-dates-and-calculations), the reader
@@ -129,6 +132,20 @@ omits tool schemas to prevent loops. DeepSeek requests disable thinking mode
 for this path. Only text goes to the speech pipeline. Tool messages stay
 within the turn. Cancelling playback prevents the history commit and stops
 the reader when it next regains control.
+
+## Weather
+
+The launcher creates a session-scoped service only when enabled. The registry
+adds a weather schema only for turns with that capability. The reader uses
+the same client for local shortcuts and provider calls. The two fixed HTTPS
+endpoints accept city searches and numeric forecast coordinates. Redirects
+and environment proxies are disabled. Supplied location fields must occur in
+the current transcript. Configured location data stays outside tool results.
+
+Bounded in-memory caches share one eight-day forecast across current, hourly
+and daily queries. Failures back off for 30 seconds. A turn records its
+weather context only after successful playback, separately from SQLite.
+See [weather configuration](README.md#weather-and-forecasts).
 
 ## Other deployments
 

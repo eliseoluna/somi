@@ -24,7 +24,18 @@ detector and Kokoro. The default is `%USERPROFILE%\.config\somi` on Windows
 and `~/.config/somi` on Linux. An absolute `XDG_CONFIG_HOME` moves that root
 to `$XDG_CONFIG_HOME/somi`. Relative values are ignored. `SOMI_CONFIG` selects
 only the config file. Explicit model paths in an existing config still win.
-Setup prints the config path and leaves existing settings intact.
+Setup prints the config path and adds missing sections and settings from
+`config.example.toml`. It preserves your existing values and comments. Before
+changing an existing file, it saves a timestamped backup next to it, such as
+`config.toml.20261230-121806-706415.bak`. Keep backups private since they
+contain the full original file. An up-to-date file is left alone.
+
+After dependencies are installed, you can update just the configuration
+without downloading speech models. On Windows run
+`.venv\Scripts\python.exe setup_models.py --deepseek --config-only` from the
+repository. On Linux run `uv run setup_models.py --config-only`.
+The DeepSeek preset applies only when creating a new file. Restart Somi
+after editing your settings.
 
 Run `setup.cmd` or `./setup.sh` to apply the smaller desktop dependency set
 and verify model files. The optional Qwen speech server has its own environment.
@@ -60,6 +71,48 @@ Set `mode` in the optional `[tools]` section of `config.toml`.
 **Local shortcuts do not make Somi offline.** Other questions still go to the
 configured provider. Completed local exchanges can appear in later conversation
 context or saved history. Remote TTS, if enabled, still receives spoken text.
+
+### Weather and forecasts
+
+Weather is off by default. Add this section to `config.toml` and restart Somi.
+Replace the example with your city, full state or region and two-letter
+country code. Leave the three location fields empty for named places only.
+
+```toml
+[weather]
+enabled = true
+city = "Portland"
+region = "Oregon"
+country = "US"
+cache_minutes = 10
+```
+
+Try “What's the weather outside?”, “What's the weather in Tokyo, Japan?”,
+“How about Saturday?”, “What time is sunset tomorrow?” or “What's the UV
+index today?” For ambiguous names, repeat the question with city, region and
+country, for example “Weather in Portland, Oregon, US.” Forecast days use the
+destination's calendar. A short day follow-up can reuse the last completed
+weather request for two minutes. A new topic clears that context.
+
+Set `personality.units` to `metric` or `imperial` to override the default
+(imperial for configured country `US`, metric otherwise). Current conditions
+refresh after 1–60 minutes, hourly forecasts after 30 and daily forecasts
+after 60. Somi caches city lookups and forecasts in memory. If a refresh fails,
+Somi can use data up to 30 minutes past expiry and reports its age.
+
+**Network and privacy.** Open-Meteo receives city searches, optional country
+codes and forecast coordinates. Somi does not use GPS or an IP location
+lookup. With weather enabled, `tools.mode = "local"` still contacts Open-Meteo
+for shortcut matches. Set `weather.enabled = false` or `tools.mode = "off"`
+to stop weather lookups. More involved questions such as “Will I need a coat
+tomorrow afternoon?” can send selected forecast results to the LLM for
+advice. Somi omits configured location fields and coordinates from those
+results. Places you say aloud and previous exchanges can appear in LLM context.
+
+Weather data from [Open-Meteo](https://open-meteo.com/) and location data
+from [GeoNames](https://www.geonames.org/) via [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api).
+Somi summarizes conditions and converts units under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The free API is for [noncommercial use within service limits](https://open-meteo.com/en/terms).
 
 ### Personality and preferences
 

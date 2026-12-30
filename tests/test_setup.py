@@ -18,10 +18,11 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(data["stt"]["language"], "en")
             llm = data["llm"]
             self.assertEqual(llm["model"], "deepseek-flash")
-            self.assertEqual(llm["api_key"], "")
+            self.assertNotIn("api_key", llm)
             config.write_text("# custom")
             setup_models.create_config(config, True)
-            self.assertEqual(config.read_text(), "# custom")
+            self.assertTrue(config.read_text(encoding="utf8").startswith("# custom"))
+            self.assertEqual(tomllib.loads(config.read_text(encoding="utf8"))["llm"]["backend"], "local")
 
     def test_bad_download_never_replaces_model(self):
         def download(command, check):

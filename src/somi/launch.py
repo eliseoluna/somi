@@ -11,6 +11,7 @@ from somi import credentials, settings
 from somi.archive import Archive
 from somi.facts import select_facts
 from somi.preferences import style_prompt
+from somi.tools.weather import Weather
 
 WINDOWS = sys.platform == "win32"
 
@@ -95,13 +96,17 @@ def main() -> None:
         except ValueError as exc:
             parser.error(str(exc))
         facts = load_facts(args.fact)
+        try:
+            weather = Weather.configured()
+        except ValueError:
+            parser.error("Check weather.enabled, city, region, country and cache_minutes (1 to 60).")
         configure_key()
     except credentials.StorageError as exc:
         raise SystemExit(f"Windows credential operation failed ({exc.args[0]}).") from None
     from somi.llm import history_session
     from somi.main import main as listen
 
-    with history_session(archive, args.recall_history, style=style, facts=facts):
+    with history_session(archive, args.recall_history, style=style, facts=facts, weather=weather):
         listen()
 
 

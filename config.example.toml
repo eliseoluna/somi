@@ -1,12 +1,24 @@
 # Somi configuration template.
-# Copy to the Somi config directory and edit. All values optional -
-# anything missing falls back to the built-in default in settings.py
+# Edit your personal config.toml and restart Somi to apply changes.
+# Windows (paste into File Explorer's address bar): %USERPROFILE%\.config\somi\config.toml
+# Linux: ~/.config/somi/config.toml
+# An absolute XDG_CONFIG_HOME replaces ~/.config. SOMI_CONFIG overrides the file path.
+# Copy only the sections you need. Missing settings use the defaults in settings.py.
 
 [llm]
 backend = "local"        # local | api | desktop
 base_url = "http://127.0.0.1:8080/v1"
-api_key = ""            # only for backend = "api"
+# Use Windows Credential Manager or SOMI_LLM_API_KEY for credentials.
 model = "Qwen3.6-27B-Q4_K_M.gguf"
+
+[weather]
+# Opt in to Open-Meteo. Use a city, full region name and two-letter country code.
+# Leave the city blank to request named locations only.
+enabled = false
+city = ""
+region = ""
+country = ""
+cache_minutes = 10
 
 [tools]
 # auto enables local shortcuts and DeepSeek tool calling.
@@ -34,9 +46,11 @@ url = "http://127.0.0.1:8081/v1/audio/speech"
 # Model paths follow XDG_CONFIG_HOME unless explicitly set.
 # kokoro_model = "~/.config/somi/kokoro/kokoro-v1.0.onnx"
 # kokoro_voices = "~/.config/somi/kokoro/voices-v1.0.bin"
+
 # Remote TTS requires SOMI_TTS_TOKEN in the environment. See server/README.md.
 # Blank uses voice below, mapping Kokoro's default af_heart to Serena.
 remote_voice = ""
+# Language for remote speech synthesis.
 remote_language = "English"
 voice = "af_heart"
 lang = "en-us"

@@ -7,6 +7,8 @@ from typing import Callable
 from somi.tools.calculator import calculate
 from somi.tools.clock import current_time, days_until
 from somi.tools.conversion import convert
+from somi.tools.weather.forecast import DAYS, DETAILS
+from somi.tools.weather.routing import WeatherTurn
 
 
 @dataclass(frozen=True)
@@ -47,17 +49,34 @@ TOOLS = {tool.name: tool for tool in (
 )}
 
 
-def allowed(tool):
-    return tool.permission == "automatic" and not tool.network
+_WEATHER_FIELDS = {
+    "day": "One of " + ", ".join(DAYS),
+    "detail": "One of " + ", ".join(DETAILS) + ". Use hourly for parts of the day.",
+    "city": "Only a city explicitly named in this request. Otherwise omit.",
+    "region": "Full region if explicitly supplied.",
+    "country": "Country name or two-letter code if explicitly supplied.",
+}
+_WEATHER = Tool("weather", "Read an Open-Meteo forecast for weather or outdoor advice. "
+                "Omit location for local weather or follow-ups. Report stale data and errors.",
+                _WEATHER_FIELDS, WeatherTurn.request, tuple(_WEATHER_FIELDS),
+                permission="weather", network=True)
 
 
-def schemas():
-    return [tool.schema() for tool in TOOLS.values() if allowed(tool)]
+def _available(weather):
+    for tool in TOOLS.values():
+        if tool.permission == "automatic" and not tool.network:
+            yield tool
+    if weather is not None:
+        yield _WEATHER
 
 
-def invoke(name, arguments):
-    tool = TOOLS.get(name)
-    if not tool or not allowed(tool):
+def schemas(weather=None):
+    return [tool.schema() for tool in _available(weather)]
+
+
+def invoke(name, arguments, weather=None):
+    tool = next((t for t in _available(weather) if t.name == name), None)
+    if not tool:
         raise ValueError("Unavailable tool.")
     if not isinstance(arguments, dict) or arguments.keys() - tool.fields.keys():
         raise ValueError("Unexpected arguments.")
@@ -65,6 +84,8 @@ def invoke(name, arguments):
         raise ValueError("Missing argument.")
     if any(not isinstance(v, str) or len(v) > 120 for v in arguments.values()):
         raise ValueError("Invalid argument.")
+    if tool is _WEATHER:
+        return tool.handler(weather, **arguments)
     return tool.handler(**arguments)
 
 
@@ -75,9 +96,9 @@ def _unique(pairs):
     return obj
 
 
-def result(name, raw):
+def result(name, raw, weather=None):
     try:
         arguments = json.loads(raw, object_pairs_hook=_unique)
-        return json.dumps({"result": invoke(name, arguments)})
+        return json.dumps({"result": invoke(name, arguments, weather)})
     except (ValueError, ArithmeticError, RecursionError):
         return '{"error":"Invalid or unavailable tool request. Ask for clarification."}'

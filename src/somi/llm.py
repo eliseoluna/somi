@@ -15,6 +15,7 @@ from somi.preferences import style_prompt
 from somi.tools import registry
 from somi.tools.local import local_reply
 from somi.tools.router import Calls, ToolProtocolError
+from somi.tools.weather.routing import WeatherTurn
 
 # Conversation history: a list of {"role", "content"} dicts.
 _history: list[dict] = []
@@ -24,13 +25,16 @@ DEFAULT_STYLE = style_prompt("neutral", "standard", "default")
 _style = DEFAULT_STYLE
 _facts: dict[str, str] = {}
 _fact_endpoint: str | None = None
+_weather = None
+_last_weather = None
 
 
 @contextmanager
-def history_session(archive: Archive, recall: bool, *, style=DEFAULT_STYLE, facts=None):
+def history_session(archive: Archive, recall: bool, *, style=DEFAULT_STYLE, facts=None, weather=None):
     """Scope conversation context and personalization to one launcher invocation."""
-    global _archive, _style, _facts, _fact_endpoint
+    global _archive, _style, _facts, _fact_endpoint, _weather
     clear_history()
+    _weather = weather
     _style = style
     _facts = dict(facts or {})
     try:
@@ -49,6 +53,7 @@ def history_session(archive: Archive, recall: bool, *, style=DEFAULT_STYLE, fact
         yield
     finally:
         _archive = None
+        _weather = None
         _style = DEFAULT_STYLE
         _facts = {}
         _fact_endpoint = None
@@ -99,8 +104,10 @@ def _messages(text, use_history):
     return messages
 
 
-def _remember(text, reply, use_history):
+def _remember(text, reply, use_history, weather=None):
+    global _last_weather
     if use_history:
+        _last_weather = weather.completed if weather else None
         # Commit only completed turns, keeping the first role after system a user.
         _history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
         del _history[:-2 * MAX_HISTORY_TURNS]
@@ -111,27 +118,33 @@ def _remember(text, reply, use_history):
                 logging.getLogger(__name__).warning("history_write_failed")
 
 
-def _options(mode):
+def _options(mode, weather=None):
     if mode not in ("auto", "enabled"):
         return {}
     deepseek = settings.get("llm", "base_url").rstrip("/") == credentials.DEEPSEEK
     if not deepseek and mode != "enabled":
         return {}
-    options = {"tools": registry.schemas()}
+    options = {"tools": registry.schemas(weather)}
     if deepseek:
         options["extra_body"] = {"thinking": {"type": "disabled"}}
     return options
 
 
-def _local_answer(mode, text):
-    if mode in ("auto", "enabled", "local"):
-        return local_reply(text)
+def _weather_turn(mode, text, use_history):
+    if _weather and mode in ("auto", "enabled", "local"):
+        return WeatherTurn(_weather, text, _last_weather if use_history else None)
     return None
 
 
-def _follow_up(calls, content):
+def _local_answer(mode, text, weather=None):
+    if mode in ("auto", "enabled", "local"):
+        return local_reply(text) or (weather.shortcut() if weather else None)
+    return None
+
+
+def _follow_up(calls, content, weather=None, cancelled=None):
     try:
-        return calls.follow_up(content)
+        return calls.follow_up(content, weather, cancelled)
     except ToolProtocolError as exc:
         raise ChatError("Invalid tool response.") from exc
 
@@ -173,17 +186,18 @@ def stream_chat(text, client=None, use_history=True):
     finished = False
 
     cancelled = Event()
+    mode = settings.get("tools", "mode")
+    weather = _weather_turn(mode, text, use_history)
 
     def read():
         nonlocal finished
-        mode = settings.get("tools", "mode")
-        answer = _local_answer(mode, text)
+        answer = _local_answer(mode, text, weather)
         if answer:
             parts.append(answer)
             yield answer
             finished = True
             return
-        options = _options(mode)
+        options = _options(mode, weather)
         model = settings.get("llm", "model")
         request = messages
         # The reader owns the HTTP connection. The calling turn owns history.
@@ -200,7 +214,7 @@ def stream_chat(text, client=None, use_history=True):
                     return
                 if step or reason != "tool_calls" or not options:
                     raise ChatError("Incomplete completion.")
-                request = messages + _follow_up(calls, "".join(parts))
+                request = messages + _follow_up(calls, "".join(parts), weather, cancelled)
                 options = {k: v for k, v in options.items() if k != "tools"}
 
     try:
@@ -209,20 +223,21 @@ def stream_chat(text, client=None, use_history=True):
         cancelled.set()
     reply = "".join(parts)
     if finished and any(ch.isalnum() for ch in reply):
-        _remember(text, reply, use_history)
+        _remember(text, reply, use_history, weather)
 
 
 def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> str:
     mode = settings.get("tools", "mode")
-    answer = _local_answer(mode, text)
+    weather = _weather_turn(mode, text, use_history)
+    answer = _local_answer(mode, text, weather)
     if answer:
-        _remember(text, answer, use_history)
+        _remember(text, answer, use_history, weather)
         return answer
     client = client or get_llm_client()
     model = settings.get("llm", "model")
 
     messages = _messages(text, use_history)
-    options = _options(mode)
+    options = _options(mode, weather)
     response = client.chat.completions.create(model=model, messages=messages, **options)
     if response.choices and response.choices[0].finish_reason == "tool_calls":
         if not options:
@@ -234,7 +249,7 @@ def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> s
                 calls.add(index, call)
         except ToolProtocolError as exc:
             raise ChatError("Invalid tool response.") from exc
-        request = messages + _follow_up(calls, message.content)
+        request = messages + _follow_up(calls, message.content, weather)
         options.pop("tools")
         response = client.chat.completions.create(model=model, messages=request, **options)
         if not response.choices or response.choices[0].finish_reason != "stop":
@@ -245,12 +260,14 @@ def chat(text: str, client: OpenAI | None = None, use_history: bool = True) -> s
     if not isinstance(reply, str) or not reply.strip():
         raise ChatError("Empty completion returned.")
 
-    _remember(text, reply, use_history)
+    _remember(text, reply, use_history, weather)
     return reply
 
 
 def clear_history() -> None:
     """Start a fresh conversation."""
+    global _last_weather
+    _last_weather = None
     _history.clear()
 
 

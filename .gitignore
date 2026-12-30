@@ -12,6 +12,7 @@ wake-training/
 *.mp3
 .DS_Store
 config.toml
+config.toml.*.bak
 history.sqlite3*
 facts.toml
 .uv/

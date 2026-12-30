@@ -68,10 +68,16 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 - [x] 3.3.1. Register read-only tools, validate streamed calls and bound follow-up requests.
 - [x] 3.3.2. Add [time, dates, calculations and conversions](README.md#time-dates-and-calculations)
   with local shortcuts. Live provider and voice checks remain open.
-- [ ] 3.3.3. Add weather and forecasts with explicit location settings.
+- [x] 3.3.3. Add [opt-in Open-Meteo weather](README.md#weather-and-forecasts),
+  local shortcuts, conversational follow-ups and caching. Live Tokyo checks
+  covered the provider and local synthesis. Live DeepSeek and mic checks remain open.
 - [ ] 3.3.4. Add persistent reminders and timers.
 - [ ] 3.3.5. Connect a calendar with read-only access first.
 - [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.
+- [ ] 3.3.7. Benchmark optional semantic routing against shortcuts and DeepSeek.
+  Compare a small local classifier, embeddings, Jev and OpenJEV on synthetic
+  utterances. Measure errors, latency, memory, CPU/GPU use, privacy and cost
+  before adopting another runtime. Keep permissions deterministic.
 - [ ] Add a Windows tray control, then a settings and conversation window.
 - [ ] Support authorized local actions with clear permission boundaries.
 

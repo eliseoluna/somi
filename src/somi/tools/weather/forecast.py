@@ -1,0 +1,90 @@
+"""Select by destination calendar date. Never pass raw API data to a model."""
+
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from .client import number
+from .conditions import condition
+from .responses import current, daily
+
+WEEK = "monday tuesday wednesday thursday friday saturday sunday".split()
+DAYS = ["now", "today", "tomorrow", "weekend", *WEEK]
+DETAILS = ["summary", "hourly", "sunrise", "sunset", "uv", "wind"]
+
+
+def _dates(day, today):
+    if day in ("now", "today"):
+        return [today]
+    if day == "tomorrow":
+        return [today + timedelta(days=1)]
+    if day == "weekend":
+        if today.weekday() == 6:
+            return [today]
+        saturday = today + timedelta(days=5 - today.weekday())
+        return [saturday, saturday + timedelta(days=1)]
+    return [today + timedelta(days=(WEEK.index(day) - today.weekday()) % 7)]
+
+
+def _time(value):
+    instant = datetime.fromisoformat(value)
+    return instant.strftime("%I:%M %p").lstrip("0")
+
+
+def _wind(value, imperial):
+    speed = number(value, 0, 600)
+    return f"{round(speed / 1.609344)} miles per hour" if imperial else f"{round(speed)} kilometers per hour"
+
+
+def _temp(value):
+    return number(value, -150, 100)
+
+
+def _hours(data, target, now, imperial):
+    rows = []
+    for i, stamp in enumerate(data["time"]):
+        moment = datetime.fromisoformat(stamp)
+        if moment.date() != target or moment < now.replace(minute=0, second=0, microsecond=0):
+            continue
+        temp = _temp(data["temperature_2m"][i])
+        rows.append({
+            "hour": moment.hour, "conditions": condition(data["weather_code"][i]),
+            "degrees": round(temp * 1.8 + 32 if imperial else temp),
+            "precipitation_percent": number(data["precipitation_probability"][i], 0, 100),
+            "wind": _wind(data["wind_speed_10m"][i], imperial),
+        })
+    if not rows:
+        raise ValueError
+    return {"day": target.isoformat(), "unit": "F" if imperial else "C", "hours": rows}
+
+
+def describe(data, day, detail, imperial, instant=None):
+    tz = ZoneInfo(data["timezone"])
+    now = (instant or datetime.now(tz)).astimezone(tz).replace(tzinfo=None)
+    if day == "now" and detail in ("summary", "wind"):
+        row = data["current"]
+        if datetime.fromisoformat(row["time"]).date() != now.date():
+            raise ValueError
+        if detail == "wind":
+            return "Wind speed is " + _wind(row["wind_speed_10m"], imperial) + "."
+        return current(condition(row["weather_code"]), _temp(row["temperature_2m"]),
+                       _temp(row["apparent_temperature"]), imperial)
+    dates = _dates(day, now.date())
+    if detail == "hourly":
+        return [_hours(data["hourly"], target, now, imperial) for target in dates]
+    lines = []
+    row = data["daily"]
+    for target in dates:
+        i = row["time"].index(target.isoformat())
+        label = WEEK[target.weekday()].capitalize()
+        if detail in ("sunrise", "sunset"):
+            lines.append(f"{detail.capitalize()} on {label} is at {_time(row[detail][i])}.")
+        elif detail == "uv":
+            uv = number(row["uv_index_max"][i], 0, 50)
+            lines.append(f"The peak UV index on {label} is {round(uv, 1)}.")
+        elif detail == "wind":
+            lines.append(f"The peak wind speed on {label} is {_wind(row['wind_speed_10m_max'][i], imperial)}.")
+        else:
+            lines.append(daily(label, condition(row["weather_code"][i]),
+                               _temp(row["temperature_2m_min"][i]), _temp(row["temperature_2m_max"][i]),
+                               number(row["precipitation_probability_max"][i], 0, 100), imperial))
+    return " ".join(lines)

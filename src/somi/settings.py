@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 DEFAULTS = {
+    "weather": {"enabled": False, "city": "", "region": "", "country": "", "cache_minutes": 10},
     "tools": {"mode": "auto"},
     "personality": {"tone": "neutral", "length": "standard", "units": "default"},
     "history": {"retention_days": 0},

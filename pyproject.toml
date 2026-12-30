@@ -16,6 +16,7 @@ dependencies = [
     "scipy>=1.10",
     "pywin32>=306 ; sys_platform == 'win32'",
     "tzdata>=2026.6",
+    "tomlkit>=0.15.3",
 ]
 
 [dependency-groups]
