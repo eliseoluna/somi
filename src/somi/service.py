@@ -1,108 +1,149 @@
-"""Service lifecycle manager - start/stop a local llama-server for the
-desktop LLM backend.
+"""Manage a desktop llama-server. Remote endpoints are never started or stopped."""
 
-This is the muscle behind the future GUI's on/off switch and model manager.
-It manages one local llama-server subprocess. Renite services (the Titan's
-llama-server and somi-tts) are systemd units on another machine and are out of scope here.
-
-Usage:
-    from somi import service
-    service.start()         # launch llama-server (no-op if already up)
-    service.stop()          # terminate the managed process
-    service.is_running()    # -> bool
-
-CLI: python -m somi.service [start|stop|restart|status]
-"""
-
+import argparse
+import json
 import os
-import signal
 import subprocess
 import time
-from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
+import psutil
 
 from somi import settings
 
-PIDFILE = Path.home() / ".config" / "somi" / "llama-server.pid"
+PIDFILE = settings.config_dir() / "llama-server.pid"
 
 
 def _host_port() -> tuple[str, int]:
     url = urlparse(settings.get("llm", "base_url"))
-    return url.hostname or "127.0.0..1", url.port or 8080
+    if (settings.get("llm", "backend") != "desktop" or url.scheme != "http"
+            or url.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or url.username is not None or url.path.rstrip("/") not in {"", "/v1"}
+            or url.query or url.fragment):
+        raise ValueError("Desktop management requires a loopback HTTP endpoint.")
+    return url.hostname, url.port if url.port is not None else 80
 
 
 def is_running() -> bool:
-    """True if the local LLM endpoint responds."""
+    """Require an available model, not just a listening port."""
     host, port = _host_port()
+    address = f"[{host}]" if ":" in host else host
     try:
-        httpx.get(f"http://{host}:{port}/v1/models", timeout=1.0)
-        return True
-    except Exception:
+        response = httpx.get(f"http://{address}:{port}/v1/models", timeout=1, trust_env=False)
+        if response.status_code != 200:
+            return False
+        body = response.json()
+    except (httpx.HTTPError, ValueError):
         return False
+    data = body.get("data") if isinstance(body, dict) else None
+    return isinstance(data, list) and any(
+        isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip()
+        for item in data
+    )
+
+
+def _identity(proc):
+    return {"pid": proc.pid, "created": proc.create_time(), "exe": proc.exe(),
+            "arguments": proc.cmdline()[1:]}
+
+
+def _managed():
+    """Refuse legacy PID-only files, malformed state and reused process IDs."""
+    try:
+        record = json.loads(PIDFILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except ValueError as exc:
+        raise RuntimeError("Invalid service state. Inspect the PID file.") from exc
+    pid = record.get("pid") if isinstance(record, dict) else None
+    if type(pid) is not int or pid <= 1 or pid == os.getpid():
+        raise RuntimeError("Unverified service state. Inspect the PID file.")
+    try:
+        proc = psutil.Process(pid)
+        identity = _identity(proc)
+    except psutil.NoSuchProcess:
+        PIDFILE.unlink(missing_ok=True)
+        return None
+    args = identity["arguments"]
+    if (record != identity or args[::2] != ["-m", "--host", "--port", "-c"]
+            or len(args) != 8 or args[3] not in {"localhost", "127.0.0.1", "::1"}):
+        raise RuntimeError("Process identity changed. Inspect the PID file.")
+    return proc
+
+
+def _terminate(proc):
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except psutil.NoSuchProcess:
+        pass
+    except (psutil.TimeoutExpired, subprocess.TimeoutExpired):
+        proc.kill()
+        proc.wait(timeout=5)
 
 
 def start() -> None:
-    """Launch llama-server in the background, unless already up."""
+    host, port = _host_port()
     if is_running():
         return
-
-    model_path = settings.get("service", "model_path")
-    if not model_path:
-            raise RuntimeError(
-                 "service.model_path is empty. Set it to the GGUF to run, or "
-                 "use LM Studio / a manually-started server instead."
+    if _managed() is not None:
+        raise RuntimeError("Managed server is still running but unavailable.")
+    model = settings.get("service", "model_path")
+    binary = settings.get("service", "llama_server_bin")
+    if not model or not binary:
+        raise ValueError("Set service.model_path and service.llama_server_bin first.")
+    args = [binary, "-m", model, "--host", host, "--port", str(port),
+            "-c", settings.get("service", "context")]
+    PIDFILE.parent.mkdir(parents=True, exist_ok=True)
+    proc = None
+    # Exclusive creation prevents concurrent starts from replacing live state.
+    with PIDFILE.open("x", encoding="utf-8") as state:
+        try:
+            env = os.environ.copy()
+            for key in ("SOMI_TTS_TOKEN", "SOMI_LLM_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY"):
+                env.pop(key, None)
+            proc = psutil.Popen(
+                args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=os.name != "nt",
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
+            json.dump(_identity(proc), state)
+            state.flush()
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError("llama-server exited before becoming ready.")
+                if is_running():
+                    return
+                time.sleep(1)
+            raise TimeoutError("llama-server did not become ready within 60 seconds.")
+        except BaseException:
+            state.close()
+            if proc is not None and proc.poll() is None:
+                _terminate(proc)
+            PIDFILE.unlink(missing_ok=True)
+            raise
 
-    host, port = _host_port()
-    cmd = [
-         settings.get("service", "llama-server_bin"),
-         "-m", model_path,
-         "--host", host,
-         "--port", str(port),
-         "-c", settings.get("service", "context"),
-    ]
-
-    proc = subprocess.Popen(
-         cmd,
-         stdout=subprocess.DEVNULL,
-         stderr=subprocess.DEVNULL,
-         start_new_session=True,        # detach so it survives this process
-    )
-    PIDFILE.write_text(str(proc.pid))
-
-    deadline = time.time() + 60
-    while time.time() < deadline:
-         if is_running():
-              return
-         time.sleep(1)
-    raise RuntimeError("llama-server did not become ready within 60s")
 
 def stop() -> None:
-     """Terminate the managed llama-server, if any."""
-     if PIDFILE.exists():
-          try:
-               pid = int(PIDFILE.read_text().strip())
-               os.kill(pid, signal.SIGTERM)
-          except (ProcessLookupError, ValueError):
-               pass
-          PIDFILE.unlink(missing_ok=True)
+    proc = _managed()
+    if proc is not None:
+        _terminate(proc)
+        PIDFILE.unlink(missing_ok=True)
 
 
 def restart() -> None:
-     stop()
-     start()
+    _host_port()
+    stop()
+    start()
 
 
 if __name__ == "__main__":
-     import sys
-     action = sys.argv[1] if len(sys.argv) > 1 else "status"
-     if action == "start":
-          start(); print("started")
-     elif action == "stop":
-          stop(); print("stopped")
-     elif action == "restart":
-          restart(); print("restarted")
-     else:
-         print("running" if is_running() else "not running")
+    parser = argparse.ArgumentParser()
+    actions = {"start": start, "stop": stop, "restart": restart, "status": is_running}
+    parser.add_argument("action", choices=actions, nargs="?", default="status")
+    action = parser.parse_args().action
+    result = actions[action]()
+    if action == "status":
+        print("running" if result else "not running")

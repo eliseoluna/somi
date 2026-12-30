@@ -2,13 +2,14 @@
 
 import argparse
 import hashlib
-import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
 import openwakeword
+
+from somi import settings
 
 ROOT = Path(__file__).resolve().parent
 WAKE_URL = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
@@ -52,17 +53,31 @@ def create_config(path, deepseek):
         return
     template = (ROOT / "config.example.toml").read_text(encoding="utf-8")
     if deepseek:
-        template = """[llm]
+        # Replace just the provider section. Preserve later sections and comments.
+        head, _, rest = template.partition("[llm]\n")
+        _, marker, tail = rest.partition("\n[")
+        if not marker:
+            raise ValueError("Expected an [llm] section followed by another section")
+        template = head + """[llm]
 backend = "api"
 base_url = "https://api.deepseek.com"
 model = "deepseek-flash"
 api_key = ""
-
-[tts]
-""" + template.split("[tts]\n", 1)[1]
+""" + marker + tail
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as stream:
         stream.write(template)
+
+
+def provision(home, config, deepseek):
+    wake = home / "wake"
+    wake.mkdir(parents=True, exist_ok=True)
+    for name in ("hey_somi.onnx", "hey_somi.onnx.data"):
+        if not (wake / name).exists():
+            shutil.copyfile(ROOT / "assets/wake" / name, wake / name)
+    install_files(home / "kokoro", VOICE_URL, VOICE_FILES)
+    create_config(config, deepseek)
+    return wake
 
 
 def main():
@@ -73,19 +88,13 @@ def main():
     install_files(Path(openwakeword.__file__).parent / "resources/models", WAKE_URL, WAKE_FILES)
     if args.wake_only:
         return
-    home = Path.home() / ".config/somi"
-    wake = home / "wake"
-    wake.mkdir(parents=True, exist_ok=True)
-    for name in ("hey_somi.onnx", "hey_somi.onnx.data"):
-        if not (wake / name).exists():
-            shutil.copyfile(ROOT / "assets/wake" / name, wake / name)
-    install_files(home / "kokoro", VOICE_URL, VOICE_FILES)
-    create_config(Path(os.environ.get("SOMI_CONFIG", home / "config.toml")), args.deepseek)
+    wake = provision(settings.config_dir(), settings.config_path(), args.deepseek)
     from somi.stt import load_model
     from somi.wake import _get_model
     print("Checking wake detector and Whisper small...", flush=True)
     _get_model(str(wake / "hey_somi.onnx"))
     load_model()
+    print(f"Configuration: {settings.config_path()}")
 
 
 if __name__ == "__main__":

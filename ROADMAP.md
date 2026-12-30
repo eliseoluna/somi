@@ -48,7 +48,7 @@ gaps between sentences against the sequential implementation.
   spoken replies, configure Whisper language and unify the launcher.
 - [x] Batch 2. Trim desktop dependencies, verify a clean install and align
   default endpoints, configuration paths and model downloads.
-- [ ] Batch 3. Repair desktop service management and harden remote TTS.
+- [x] Batch 3. Repair desktop service management and harden remote TTS.
 - [ ] Batch 4. Keep audio across the wake-to-record transition and evaluate
   personalized wake training using the outstanding Phase 2.5 checks.
 - [ ] Batch 5. Set up CI, review distribution licensing and update documentation.

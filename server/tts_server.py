@@ -20,45 +20,73 @@ See systemd unit: server/somi-tts.service
 """
 
 import io
+import os
+import secrets
 from contextlib import asynccontextmanager
+from threading import Lock
 
 import soundfile as sf
-import torch
-from fastapi import FastAPI, Response
-from pydantic import BaseModel
-from qwen_tts import Qwen3TTSModel
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field
 
 MODEL_ID = "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice"
-DEFAULT_VOICE = "Serena"
-DEFAULT_LANGUAGE = "English"
 
-model: Qwen3TTSModel | None = None
+
+def load_model():
+    import torch
+    from qwen_tts import Qwen3TTSModel
+
+    return Qwen3TTSModel.from_pretrained(
+        MODEL_ID, device_map="cuda:0", dtype=torch.bfloat16,
+    )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global model
-    model = Qwen3TTSModel.from_pretrained(
-        MODEL_ID,
-        device_map="cuda:0",
-        dtype=torch.bfloat16,
-    )
+    token = os.environ.get("SOMI_TTS_TOKEN", "").strip()
+    if not token or not token.isascii() or any(c.isspace() for c in token):
+        raise RuntimeError("Set SOMI_TTS_TOKEN before starting the speech server.")
+    app.state.authorization = f"Bearer {token}".encode("ascii")
+    app.state.model = load_model()
+    app.state.lock = Lock()
     yield
 
-app = FastAPI(lifespan=lifespan)
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def authenticate(request: Request, call_next):
+    supplied = request.headers.get("authorization", "").encode("latin-1")
+    if not secrets.compare_digest(supplied, request.app.state.authorization):
+        return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, error):
+    return Response(status_code=422)
+
 
 class SpeechRequest(BaseModel):
-    input: str
-    voice: str = DEFAULT_VOICE
-    language: str = DEFAULT_LANGUAGE
+    input: str = Field(min_length=1, max_length=2000)
+    voice: str = Field(default="Serena", min_length=1, max_length=64)
+    language: str = Field(default="English", min_length=1, max_length=64)
+
 
 @app.post("/v1/audio/speech")
-async def synthesize(req: SpeechRequest):
-    wavs, sr = model.generate_custom_voice(
-        text=req.input,
-        language=req.language,
-        speaker=req.voice,
-    )
-    buf = io.BytesIO()
-    sf.write(buf, wavs[0], sr, format="WAV")
+def synthesize(req: SpeechRequest, request: Request):
+    # FastAPI runs synchronous handlers in its worker pool. Serialize GPU access
+    # even when a disconnected client leaves an inference running.
+    state = request.app.state
+    try:
+        with state.lock:
+            wavs, sr = state.model.generate_custom_voice(
+                text=req.input, language=req.language, speaker=req.voice,
+            )
+        buf = io.BytesIO()
+        sf.write(buf, wavs[0], sr, format="WAV")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Speech synthesis failed") from None
     return Response(content=buf.getvalue(), media_type="audio/wav")

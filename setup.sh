@@ -10,15 +10,6 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-SOMI_CONFIG_DIR="$CONFIG_HOME/somi"
-WAKE_DIR="$SOMI_CONFIG_DIR/wake"
-KOKORO_DIR="$SOMI_CONFIG_DIR/kokoro"
-CONFIG_FILE="$SOMI_CONFIG_DIR/config.toml"
-
-KOKORO_MODEL_URL="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx"
-KOKORO_VOICES_URL="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
-
 echo
 echo "================================================================"
 echo "                      Somi setup script"
@@ -87,161 +78,12 @@ echo
 echo "-> Setting up SOMI Python environment..."
 
 uv sync --locked
-uv run --no-sync python setup_models.py --wake-only
+uv run --no-sync python setup_models.py
 
-echo "✓ Python environment is ready."
+echo "Setup complete. Review the configuration path printed above."
+echo "The local server default is http://127.0.0.1:8080/v1."
+echo "Set your provider and model before running uv run somi."
 
-
-# -----------------------------------------------------------------------
-# 4. Copy the bundled wake-word model in assets
-# -----------------------------------------------------------------------
-
-echo
-echo "-> Checking wake-word model..."
-
-mkdir -p "$WAKE_DIR"
-
-WAKE_MODEL_SOURCE="$SCRIPT_DIR/assets/wake/hey_somi.onnx"
-WAKE_DATA_SOURCE="$SCRIPT_DIR/assets/wake/hey_somi.onnx.data"
-
-WAKE_MODEL_DEST="$WAKE_DIR/hey_somi.onnx"
-WAKE_DATA_DEST="$WAKE_DIR/hey_somi.onnx.data"
-
-if [[ ! -f "$WAKE_MODEL_SOURCE" || ! -f "$WAKE_DATA_SOURCE" ]]; then
-    echo "ERROR: Somi wake-word model files are missing from the repository."
-    exit 1
+if command -v notify-send >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    notify-send "Somi setup complete" "Review your configuration, then run uv run somi." || true
 fi
-
-cp "$WAKE_MODEL_SOURCE" "$WAKE_MODEL_DEST"
-cp "$WAKE_DATA_SOURCE" "$WAKE_DATA_DEST"
-
-echo "✓ Somi wake-word model installed."
-
-
-# -----------------------------------------------------------------------
-# 5. Download Kokoro model and voices
-# -----------------------------------------------------------------------
-
-echo
-echo "-> Checking Kokoro TTS model..."
-
-mkdir -p "$KOKORO_DIR"
-
-download_file() {
-    local url="$1"
-    local destination="$2"
-    local name="$3"
-
-    if [[ -s "$destination" ]]; then
-        echo "✓ $name already installed."
-        return
-    fi
-
-    echo "Downloading $name..."
-
-    curl \
-        --fail \
-        --location \
-        --retry 3 \
-        --progress-bar \
-        "$url" \
-        --output "${destination}.part"
-
-    mv "${destination}.part" "$destination"
-
-    echo "✓ $name installed"
-}
-
-download_file \
-    "$KOKORO_MODEL_URL" \
-    "$KOKORO_DIR/kokoro-v1.0.onnx" \
-    "Kokoro model"
-
-download_file \
-    "$KOKORO_VOICES_URL" \
-    "$KOKORO_DIR/voices-v1.0.bin" \
-    "Kokoro voices"
-
-
-# -----------------------------------------------------------------------
-# 6. Create SOMI configuration
-# -----------------------------------------------------------------------
-
-echo
-echo "-> Checking SOMI configuration..."
-
-mkdir -p "$SOMI_CONFIG_DIR"
-
-if [[ ! -f "$CONFIG_FILE" ]]; then
-
-    cp "$SCRIPT_DIR/config.example.toml" "$CONFIG_FILE"
-
-    echo "✓ Created:"
-    echo "  $CONFIG_FILE"
-else
-    echo "✓ Existing config found."
-    
-    # Migrate the old default wake word to Somi.
-    # Custom wake-word settings are left untouched.
-    if grep -q '^word = "hey_jarvis"$' "$CONFIG_FILE"; then
-        sed -i \
-            's|^word = "hey_jarvis"$|word = "~/.config/somi/wake/hey_somi.onnx"|' \
-            "$CONFIG_FILE"
-
-        echo "✓ Updated default wake word to Hey Somi."
-    else
-        echo "  Leaving existing wake-word configuration unchanged."
-    fi
-    
-fi
-
-
-# -----------------------------------------------------------------------
-# Done
-# -----------------------------------------------------------------------
-
-echo
-echo "================================================================"
-echo "                  Somi setup complete!"
-echo "================================================================"
-echo
-echo "IMPORTANT:"
-echo
-echo "Review your SOMI configuration:"
-echo
-echo "  $CONFIG_FILE"
-echo
-echo "If you use an API:"
-echo "  - set backend = \"api\""
-echo "  - enter your API base URL"
-echo "  - enter your API key"
-echo "  - select your model"
-echo
-echo "If you use a local LLM server:"
-echo "  - set backend = \"local\""
-echo "  - enter your local LLM server URL"
-echo "  - select your model"
-echo
-echo "If you use SOMI's desktop/local llama-server mode:"
-echo "  - set backend = \"desktop\""
-echo "  - configure the model path if needed"
-echo
-echo "Then start SOMI with:"
-echo
-echo "  uv run somi"
-echo
-
-
-# -----------------------------------------------------------------------
-# Desktop notification (when supported)
-# -----------------------------------------------------------------------
-
-if command -v notify-send >/dev/null 2>&1; then
-    if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
-        notify-send \
-            "SOMI setup complete!" \
-            "Review ~/.config/somi/config.toml to configure your LLM/API then run: uv run somi" \
-            || true
-    fi
-fi
-    

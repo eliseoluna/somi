@@ -1,21 +1,37 @@
-Somi TTS Server
+# Optional Qwen3-TTS server
 
-Deployment files for the Qwen3-TTS server that runs on the LLM box, not on the desktop. The desktop's somi.tts.remote backend POSTs text here and receives WAV audio back.
+The Windows desktop defaults to local Kokoro. The optional Qwen server runs on
+the GPU host and receives reply text from Somi. Each request returns a WAV.
 
-Files
+## Upgrade and authentication
 
-- tts_server.py - FastAPI app. Loads Qwen3-TTS 0.6B on CUDA, serves POST /v1/audio/speech. Returns WAV bytes.
-- somi-tts.service - systemd unit that runs the server as a background daemon, auto-restarts on crash, survives reboots.
+Upgrade the service and client together. Create a separate random token
+(for example, 32 random bytes encoded as hex). Store it on the GPU host as
+`SOMI_TTS_TOKEN=your-value` in `/etc/somi-tts.env` owned by root with mode
+0600. Use the same value in the desktop process environment. Keep the token
+out of the repository, chat, command history and TOML. Never reuse the LLM key.
+Startup fails if the server token is missing.
 
-Why this exists
+The supplied unit binds to 127.0.0.1. For a separate computer, run
+`ssh -N -L 127.0.0.1:8081:127.0.0.1:8081 user@gpu-host` from the desktop
+and leave the tunnel open. Alternatively use a trusted HTTPS reverse proxy
+and set the speech URL accordingly. The client rejects plaintext LAN URLs
+and redirects. Set the following in your existing `[tts]` section.
 
-Somi's TTS runs on the LLM box (CUDA) instead of the desktop CPU because:
+```toml
+backend = "remote"
+url = "http://127.0.0.1:8081/v1/audio/speech"
+remote_voice = "Serena"
+remote_language = "English"
+```
 
-- CPU synthesis was ~3x real-time (11s for a 3.8s reply) - too slow
-- The 0.6B model is ~1.2GB in bfloat16, fits alongside the 27B LLM
-- The desktop's 9060XT is AMD/RDNA4; Qwen3-TTS is CUDA only
+One worker loads the model. A lock serializes GPU inference while the event
+loop remains available. The endpoint accepts up to 2,000 characters per request.
 
-Deployment (on the LLM box)
+## Deployment on the GPU host
+
+Review the account and paths in the unit before installing it. Set up the
+environment file above first.
 
 ```bash
 # 1. Create the venv (once)
@@ -29,17 +45,24 @@ sudo cp somi-tts.service /etc/systemd/system/somi-tts.service
 
 # 3. Start it
 sudo systemctl daemon-reload
-sudo systemctl enable --now somi-tts
+sudo systemctl enable somi-tts
+sudo systemctl restart somi-tts
 
-# 4. Verify
-curl -s -X POST http://10.0.0.215:8081/v1/audio/speech \
+# 4. Verify with a token supplied through the shell environment
+printf 'Authorization: Bearer %s\n' "$SOMI_TTS_TOKEN" | curl -fsS -H @- -X POST http://127.0.0.1:8081/v1/audio/speech \
   -H "Content-Type: application/json" \
   -d '{"input":"Hello.","voice":"Serena","language":"English"}' \
   --output /tmp/test.wav
 ```
 
 
-Gotchas (read before debugging)
+## Offline API tests
+
+With FastAPI, httpx, NumPy and soundfile available, run
+`python -m unittest discover -s server -v` from the repository root.
+The tests replace GPU inference with a synthetic model.
+
+## Deployment notes
 
 - dtype must be bfloat16, not float16 - float16 overflows for Qwen3-TTS on any GPU (its activations exceed fp16's ~65504 max, producing NaN). bfloat16 keeps float32's exponent range at half the memory. This is a universal model requirement, not specific to this box.
 - Why not float32? float32 also works (no overflow) but needs ~5.2GB - that OOMs next to the 27B LLM (18+GB) on a 24GB card. On a 48GB card float32 would be fine.

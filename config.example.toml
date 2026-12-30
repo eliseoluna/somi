@@ -18,6 +18,10 @@ url = "http://127.0.0.1:8081/v1/audio/speech"
 # Model paths follow XDG_CONFIG_HOME unless explicitly set.
 # kokoro_model = "~/.config/somi/kokoro/kokoro-v1.0.onnx"
 # kokoro_voices = "~/.config/somi/kokoro/voices-v1.0.bin"
+# Remote TTS requires SOMI_TTS_TOKEN in the environment. See server/README.md.
+# Blank uses voice below, mapping Kokoro's default af_heart to Serena.
+remote_voice = ""
+remote_language = "English"
 voice = "af_heart"
 lang = "en-us"
 

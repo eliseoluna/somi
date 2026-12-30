@@ -26,6 +26,8 @@ DEFAULTS = {
     "tts": {
         "backend": "kokoro",                        # kokoro | remote
         "url": "http://127.0.0.1:8081/v1/audio/speech",
+        "remote_voice": "",
+        "remote_language": "English",
         "voice": "af_heart",
         "lang": "en-us",
     },

@@ -14,7 +14,9 @@ With the default Windows setup, audio processing stays local. DeepSeek receives 
 
 Windows setup creates a DeepSeek config. Linux setup and the built-in local
 server defaults use `127.0.0.1` on ports 8080 (LLM) and 8081 (remote speech).
-For a separate LAN server, set the appropriate URLs in your config. Existing
+For a separate LAN LLM, set its URL in your config. Remote speech requires
+a dedicated `SOMI_TTS_TOKEN` and HTTPS or a loopback tunnel. See the
+[server upgrade instructions](server/README.md). Existing
 configs keep their URLs. Check them before starting Somi on a new network.
 
 Setup and runtime use the same directory for `config.toml`, the bundled wake
@@ -30,6 +32,18 @@ Both installers use `setup_models.py` to check SHA-256 hashes for Kokoro and
 openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
+
+### Optional desktop llama-server
+
+For local process management set `llm.backend = "desktop"`, use a loopback
+HTTP base URL such as `http://127.0.0.1:8080/v1`, and set `service.model_path`
+and `service.llama_server_bin`. Run `uv run python -m somi.service status`.
+Use `start`, `stop` or `restart` for a managed instance. A server that already
+returns a model list is left running. Somi never takes ownership of it.
+
+If upgrading from a numeric `llama-server.pid`, stop any old server manually
+and move the old PID file aside after checking the process. Somi refuses to
+signal a process using an unverified PID. DeepSeek and Kokoro need no server.
 
 ### Key and microphone settings
 

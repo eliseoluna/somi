@@ -90,10 +90,12 @@ Set `audio.interruptible = false` to disable interruption monitoring and
 | `llm.backend = "desktop"` | A desktop endpoint such as LM Studio or llama-server |
 | `tts.backend = "remote"` | Send reply text to the optional [Qwen3-TTS server](server/README.md) |
 
-Linux setup remains in `setup.sh`. The experimental `service.py` manages a
-desktop llama-server by PID. Validate its configuration, process identity
-and Windows behavior before connecting it to a GUI. Remote services are
-managed separately by systemd.
+Linux setup remains in `setup.sh`. The desktop service manager
+checks the loopback model list before launching llama-server and uses psutil
+to verify process creation time, executable and arguments before stopping it.
+Remote services are managed separately. The optional speech service checks a
+dedicated bearer token and serializes inference in a worker thread. The
+systemd unit listens on loopback. Use a tunnel or an HTTPS reverse proxy.
 
 ## Wake model validation
 

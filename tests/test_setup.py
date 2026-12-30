@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import setup_models
-from somi import launch
+from somi import launch, settings
 
 
 class SetupTests(unittest.TestCase):
@@ -14,7 +14,9 @@ class SetupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=".") as tmp:
             config = Path(tmp) / "test.toml"
             setup_models.create_config(config, True)
-            llm = tomllib.loads(config.read_text(encoding="utf-8"))["llm"]
+            data = tomllib.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(data["stt"]["language"], "en")
+            llm = data["llm"]
             self.assertEqual(llm["model"], "deepseek-flash")
             self.assertEqual(llm["api_key"], "")
             config.write_text("# custom")
@@ -44,3 +46,29 @@ class SetupTests(unittest.TestCase):
             launch.configure_key()
             self.assertEqual(os.environ["SOMI_LLM_API_KEY"], "test")
             prompt.assert_called_once()
+
+    def test_shared_setup_uses_managed_paths_and_keeps_custom_files(self):
+        with tempfile.TemporaryDirectory(dir=".") as tmp, patch.dict(os.environ, {
+            "XDG_CONFIG_HOME": str(Path(tmp).resolve()), "SOMI_CONFIG": ""
+        }), patch.object(setup_models, "install_files") as install:
+            root = settings.config_dir()
+            config = settings.config_path()
+            wake = setup_models.provision(root, config, False)
+            install.assert_called_once_with(root / "kokoro", setup_models.VOICE_URL, setup_models.VOICE_FILES)
+            self.assertEqual(settings.load()["llm"]["base_url"], "http://127.0.0.1:8080/v1")
+            self.assertEqual(Path(settings.load()["wake"]["word"]), wake / "hey_somi.onnx")
+            self.assertTrue((wake / "hey_somi.onnx.data").is_file())
+            (wake / "hey_somi.onnx").write_bytes(b"custom")
+            original = config.read_bytes()
+            setup_models.provision(root, config, True)
+            self.assertEqual(config.read_bytes(), original)
+            self.assertEqual((wake / "hey_somi.onnx").read_bytes(), b"custom")
+
+    def test_existing_corrupt_file_is_preserved_and_reported(self):
+        with tempfile.TemporaryDirectory(dir=".") as tmp, patch.object(setup_models.subprocess, "run") as download:
+            path = Path(tmp) / "model"
+            path.write_bytes(b"custom")
+            with self.assertRaisesRegex(RuntimeError, "Unexpected content"):
+                setup_models.install_files(path.parent, "https://example.invalid", {"model": "bad"})
+            self.assertEqual(path.read_bytes(), b"custom")
+            download.assert_not_called()
