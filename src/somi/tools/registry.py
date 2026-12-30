@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import json
 from typing import Callable
+from somi import dev
 
 from somi.tools.calculator import calculate
 from somi.tools.clock import current_time, days_until
@@ -78,6 +79,7 @@ def invoke(name, arguments, weather=None):
     tool = next((t for t in _available(weather) if t.name == name), None)
     if not tool:
         raise ValueError("Unavailable tool.")
+    dev.show("Tool", tool.name)
     if not isinstance(arguments, dict) or arguments.keys() - tool.fields.keys():
         raise ValueError("Unexpected arguments.")
     if tool.fields.keys() - arguments.keys() - set(tool.optional):
@@ -101,4 +103,5 @@ def result(name, raw, weather=None):
         arguments = json.loads(raw, object_pairs_hook=_unique)
         return json.dumps({"result": invoke(name, arguments, weather)})
     except (ValueError, ArithmeticError, RecursionError):
+        dev.show("Tool", "request rejected")
         return '{"error":"Invalid or unavailable tool request. Ask for clarification."}'

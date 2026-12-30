@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import re
 from time import monotonic
+from somi import dev
 
 from .client import Place
 from .forecast import DAYS, DETAILS
@@ -62,17 +63,18 @@ class WeatherTurn:
             day = follow[1]
             if day == "tonight" or self.previous.detail == "hourly":
                 return None
+            dev.show("Route", "local weather follow-up")
             return self._lookup(self.previous.place, _day(day), self.previous.detail)
 
         day = "now"
-        suffix = re.search(rf" ({_DAY})$", query)
+        suffix = re.search(rf" (?:for |on )?({_DAY})$", query)
         if suffix:
             day = _day(suffix[1])
             query = query[:suffix.start()]
         head, separator, location = query.partition(" in ")
         if separator and not location:
             return None
-        before = re.search(rf" ({_DAY})$", head)
+        before = re.search(rf" (?:for |on )?({_DAY})$", head)
         if before:
             day = _day(before[1])
             head = head[:before.start()]
@@ -95,6 +97,7 @@ class WeatherTurn:
                 return None
         else:
             place = self.service.home
+        dev.show("Route", "local weather")
         return self._lookup(place, day, _DETAIL.get(match["kind"], "summary"))
 
 

@@ -262,6 +262,19 @@ follow_up_sec = 5
 
 ## Development
 
+For live diagnostics, run `.\Run-Somi.cmd --dev` on Windows or
+`uv run somi --dev` on Linux. Try “What's the weather for today?” The
+terminal shows Whisper's transcript, the route, tool use, weather lookup
+status, time to first audio and the completed reply. An Open-Meteo API
+line indicates a network attempt. A cached forecast can skip the network.
+The reply is shown before speech formatting, after successful playback.
+
+Developer mode applies only to this launch. **Transcripts and replies may
+contain private information.** Terminal scrollback, screen sharing and output
+redirection can expose it. Somi writes no separate debug file. The flag
+doesn't change SQLite retention, recall or the structured event log.
+Restart without `--dev` to return to normal.
+
 See [ROADMAP.md](ROADMAP.md) for phase status. Successful turns log durations
 in milliseconds without the transcript or reply.
 

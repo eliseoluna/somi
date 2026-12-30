@@ -4,6 +4,7 @@ from queue import Empty, Full, Queue
 from threading import BoundedSemaphore, Event, Lock, Thread
 from time import perf_counter
 
+from somi import dev
 from somi.sentences import split_ready, split_sentences
 from somi.speech_normalizer import clean_chunk, normalize_sentence
 from somi.tts import remote
@@ -100,7 +101,7 @@ def speak(chunks, tts, play, listen, timings, captured):
         except Exception as error:
             send(audio, PipelineError("synthesis", error))
 
-    reader = Thread(target=read, daemon=True, name="somi-chat")
+    reader = Thread(target=dev.reader(read, cancelled), daemon=True, name="somi-chat")
     producer = Thread(target=synthesize, daemon=True, name="somi-synthesis")
     reader.start()
     producer.start()
@@ -117,6 +118,8 @@ def speak(chunks, tts, play, listen, timings, captured):
                 return spoke
             if isinstance(item, PipelineError):
                 raise item
+            if not spoke:
+                dev.show("First audio ready", f"{timings['first_audio_ms']} ms after capture")
             if listen is None:
                 play(*item)
             else:

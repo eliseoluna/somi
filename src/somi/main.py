@@ -10,7 +10,7 @@ import sounddevice as sd
 import soundfile as sf
 from openai import OpenAIError
 
-from somi import settings
+from somi import dev, settings
 from somi.capture import microphone, record_until_silence
 from somi.devices import configure_input, recover_input
 from somi.llm import ChatError, stream_chat
@@ -61,12 +61,14 @@ def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False) -> bool:
         try:
             return _respond(tts, audio, start_timeout_sec, start)
         except Interrupted as interruption:
+            dev.show("Turn", "interrupted")
             logger.info("interrupted")
             audio = interruption.audio
             start = None
 
 
 def _failed(stage, error):
+    dev.show("Failure", f"{stage} ({type(error).__name__})")
     logger.warning("turn_failed", extra={
         "stage": stage,
         "error": type(error).__name__,
@@ -95,7 +97,9 @@ def _respond(tts, audio, start_timeout_sec, start=None):
         if not text:
             logger.info("empty_transcript")
             return False
+        dev.show("You", text)
         if is_stop_command(text):
+            dev.show("Route", "local stop command")
             logger.info("returning_to_wake")
             return False
         stage = "chat"

@@ -7,7 +7,7 @@ import sqlite3
 import sys
 import tomllib
 
-from somi import credentials, settings
+from somi import credentials, dev, settings
 from somi.archive import Archive
 from somi.facts import select_facts
 from somi.preferences import style_prompt
@@ -55,6 +55,8 @@ def load_facts(keys: list[str]) -> dict[str, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--dev", action="store_true",
+                        help="Show transcripts, routes, timings and replies in this terminal for this run")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
@@ -106,7 +108,9 @@ def main() -> None:
     from somi.llm import history_session
     from somi.main import main as listen
 
-    with history_session(archive, args.recall_history, style=style, facts=facts, weather=weather):
+    with dev.session(args.dev), history_session(archive, args.recall_history, style=style, facts=facts, weather=weather):
+        dev.show("Weather", "disabled" if not weather else
+                 "enabled, home configured" if weather.home else "enabled, no home configured")
         listen()
 
 

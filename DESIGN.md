@@ -110,7 +110,10 @@ Set `audio.interruptible = false` to disable interruption monitoring and
   A provider URL change blocks client creation during a fact-enabled session.
   History receives the original transcript and reply. No background process
   extracts facts. See [remembered facts](README.md#remembered-facts).
-- Console events contain operational metadata. Development delegation follows
+- Structured events contain operational metadata. The optional per-launch
+  `--dev` display prints current transcripts, routing diagnostics and completed
+  replies separately on stdout. It omits raw tool payloads and exception text.
+  Development delegation follows
   [AGENTS.md](AGENTS.md). DeepSeek Harness receives isolated generic tasks and
   synthetic examples or reviewed source excerpts in separate temporary
   directories. Review outputs locally.

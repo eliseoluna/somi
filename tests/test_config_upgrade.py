@@ -59,7 +59,9 @@ class BackupTests(unittest.TestCase):
         self.assertIn(b"brightness = 0 # custom\r\n", updated)
         self.assertNotIn(b"\n", updated.replace(b"\r\n", b""))
         self.assertIsNone(upgrade(self.path, TEMPLATE))
-        self.assertEqual(list(self.path.parent.glob("*.bak")), [backup])
+        # Windows runners can expose TEMP via an 8.3 alias such as RUNNER~1.
+        only_backup, = self.path.parent.glob("*.bak")
+        self.assertTrue(only_backup.samefile(backup))
 
     def test_malformed_config_untouched(self):
         self.path.write_bytes(b"[broken")

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
+from somi import dev
 from .cache import Cache
 
 _SEARCH = "https://geocoding-api.open-meteo.com/v1/search"
@@ -28,6 +29,7 @@ class Place:
 
 
 def _fetch(url, params):
+    dev.show("API", "Open-Meteo geocoding" if url == _SEARCH else "Open-Meteo forecast")
     try:
         with httpx.Client(timeout=4, trust_env=False, follow_redirects=False) as client:
             response = client.get(url, params=params)
@@ -36,7 +38,9 @@ def _fetch(url, params):
             if not isinstance(data, dict) or data.get("error"):
                 raise ValueError
             return data
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        dev.show("API failure", f"HTTP {exc.response.status_code}"
+                 if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__)
         raise OSError("Weather service unavailable.") from None
 
 
@@ -99,6 +103,7 @@ class Client:
         coords, _, _ = self.places.get(key, lambda: _resolve(place), math.inf)
         if coords is None:
             return None
+        dev.show("Location", "resolved")
         # A single forecast covers all periods. A current request refreshes
         # the shared entry sooner than a request for a future day.
         ttl = {"now": self.minutes, "hourly": 30, "daily": 60}[period] * 60

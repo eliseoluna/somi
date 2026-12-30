@@ -9,7 +9,7 @@ from time import time
 
 from openai import OpenAI
 
-from somi import credentials, settings
+from somi import credentials, dev, settings
 from somi.archive import Archive
 from somi.preferences import style_prompt
 from somi.tools import registry
@@ -138,7 +138,11 @@ def _weather_turn(mode, text, use_history):
 
 def _local_answer(mode, text, weather=None):
     if mode in ("auto", "enabled", "local"):
-        return local_reply(text) or (weather.shortcut() if weather else None)
+        answer = local_reply(text)
+        if answer:
+            dev.show("Route", "local shortcut")
+            return answer
+        return weather.shortcut() if weather else None
     return None
 
 
@@ -198,6 +202,7 @@ def stream_chat(text, client=None, use_history=True):
             finished = True
             return
         options = _options(mode, weather)
+        dev.show("Route", "DeepSeek" if "extra_body" in options else "configured LLM")
         model = settings.get("llm", "model")
         request = messages
         # The reader owns the HTTP connection. The calling turn owns history.
@@ -223,6 +228,7 @@ def stream_chat(text, client=None, use_history=True):
         cancelled.set()
     reply = "".join(parts)
     if finished and any(ch.isalnum() for ch in reply):
+        dev.show("Somi", reply)
         _remember(text, reply, use_history, weather)
 
 
