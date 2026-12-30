@@ -58,14 +58,15 @@ gaps between sentences against the sequential implementation.
 After the workflow is pushed, confirm both hosted jobs pass on a fresh checkout.
 Keep live device and wake validation tracked separately under Phase 2.5.
 
-## Phase 3 — Personal assistant · planned
+## Phase 3 — Personal assistant · in progress
 
-1. Add SQLite history with explicit retention, deletion and recall controls.
-2. Make personality and user preferences configurable. Separate remembered
+- [x] Add opt-in [SQLite history](README.md#optional-conversation-history)
+  with retention, deletion and per-launch recall controls.
+- [ ] Make personality and user preferences configurable. Separate remembered
    facts from short-term conversation and limit what goes to the provider.
-3. Route tool requests for weather, time, calculations, reminders and calendar.
-4. Add a Windows tray control, then a settings and conversation window.
-5. Support authorized local actions with clear permission boundaries.
+- [ ] Route tool requests for weather, time, calculations, reminders and calendar.
+- [ ] Add a Windows tray control, then a settings and conversation window.
+- [ ] Support authorized local actions with clear permission boundaries.
 
 ## Later proposals
 

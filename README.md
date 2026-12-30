@@ -33,6 +33,33 @@ openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
 
+### Optional conversation history
+
+The default keeps the last five exchanges in memory only. To save completed
+turns across launches, add this section to `config.toml` and restart Somi.
+
+```toml
+[history]
+retention_days = 7
+```
+
+Choose 1–365 days. Somi stores transcripts and original replies as **unencrypted
+text** in `history.sqlite3` under the Somi config directory. It saves no audio.
+Expired rows are removed at startup and on each saved turn while enabled.
+Setting this back to `0` stops saving, recall and cleanup. Existing rows remain
+until cleared or cleanup runs again.
+
+| Windows command | Effect |
+| --- | --- |
+| `.\Run-Somi.cmd` | Start with fresh context, even when saving is enabled. |
+| `.\Run-Somi.cmd --recall-history` | Include up to five recent saved exchanges in requests to the current LLM provider for this session. Requires saving enabled. |
+| `.\Run-Somi.cmd --clear-history` | Delete all saved exchanges and exit without starting the mic or asking for a key. Works with saving disabled. |
+
+On Linux, use `uv run somi` with the same flags. Stop running sessions before
+clearing so they release their in-memory context and stop writing. All configs
+using the same Somi directory share this archive. Check your provider before
+recalling conversations. Clearing local history cannot delete provider copies.
+
 ### Optional desktop llama-server
 
 For local process management set `llm.backend = "desktop"`, use a loopback
@@ -92,7 +119,7 @@ when you interrupt. They leave existing history intact.
 
 After a successful answer you have five seconds to start another question
 without saying "Hey Somi". Silence, a blank transcript or a failed request
-returns Somi to wake detection. History still lasts until exit. Nearby speech
+returns Somi to wake detection. In-memory context still lasts until exit. Nearby speech
 during response generation, playback or the follow-up window can be transcribed and sent to your
 configured provider. Use EarPods or other headphones to avoid speaker feedback.
 There is no acoustic echo cancellation.

@@ -3,9 +3,11 @@
 import argparse
 from getpass import getpass
 import os
+import sqlite3
 import sys
 
 from somi import credentials, settings
+from somi.archive import Archive
 
 WINDOWS = sys.platform == "win32"
 
@@ -42,6 +44,9 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
+    group.add_argument("--clear-history", action="store_true", help="Delete saved conversations and exit")
+    group.add_argument("--recall-history", action="store_true",
+                       help="Include up to five saved exchanges in requests to the configured provider")
     args = parser.parse_args()
     try:
         if args.set_key or args.forget_key:
@@ -53,12 +58,28 @@ def main() -> None:
                 credentials.forget()
                 print("Somi has no saved DeepSeek key.")
             return
+        path = settings.config_dir() / "history.sqlite3"
+        if args.clear_history:
+            try:
+                Archive(path, 0).clear()
+            except (sqlite3.Error, OSError):
+                raise SystemExit("Could not clear saved history.") from None
+            print("Saved conversation history cleared.")
+            return
+        try:
+            archive = Archive(path, int(settings.get("history", "retention_days")))
+        except ValueError:
+            parser.error("history.retention_days must be an integer from 0 to 365.")
+        if args.recall_history and not archive.days:
+            parser.error("Enable history.retention_days before recalling saved history.")
         configure_key()
     except credentials.StorageError as exc:
         raise SystemExit(f"Windows credential operation failed ({exc.args[0]}).") from None
+    from somi.llm import history_session
     from somi.main import main as listen
 
-    listen()
+    with history_session(archive, args.recall_history):
+        listen()
 
 
 if __name__ == "__main__":

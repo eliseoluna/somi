@@ -88,8 +88,15 @@ Set `audio.interruptible = false` to disable interruption monitoring and
 - With the Windows defaults, microphone audio stays local. The provider gets
   the system prompt, current transcript and up to five completed exchanges.
   Nearby speech can become a request while interruption or follow-up listening
-  is active. History lives in memory until cleared or the process exits.
+  is active. The five-turn context lives in memory by default.
   Keep raw reply text for context and sanitize only the version spoken.
+- The launcher scopes optional SQLite storage to one session. The same
+  completion check gates both in-memory updates and archive writes. A write
+  failure emits a generic warning and preserves the current conversation.
+  Positive `history.retention_days` enables plaintext storage and pruning
+  at startup and on writes. Only `--recall-history` seeds a session from disk.
+  `--clear-history` runs independently of key setup and audio initialization.
+  See [history controls](README.md#optional-conversation-history).
 - Console events contain operational metadata. Development delegation follows
   [AGENTS.md](AGENTS.md). DeepSeek Harness receives isolated generic tasks and
   synthetic examples in a fresh temporary directory. Review outputs locally.

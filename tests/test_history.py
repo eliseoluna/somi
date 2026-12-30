@@ -1,0 +1,73 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from somi import launch, llm
+from somi.archive import Archive
+
+
+class HistorySessionTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(launch.settings, "config_dir", return_value=root))
+        self.get = self.enterContext(patch.object(launch.settings, "get", return_value="0"))
+        self.key = self.enterContext(patch.object(launch, "configure_key"))
+        self.listen = self.enterContext(patch("somi.main.main"))
+        self.archive = Archive(root / "history.sqlite3", 7)
+        self.client = Mock()
+        self.create = self.client.chat.completions.create
+        self.create.return_value.choices = [Mock()]
+        self.create.return_value.choices[0].message.content = "answer"
+        self.enterContext(patch.object(llm, "time", return_value=100))
+
+    def run_app(self, *flags):
+        with patch("sys.argv", ["somi", *flags]):
+            launch.main()
+
+    def test_default_does_not_create_database(self):
+        self.listen.side_effect = lambda: llm.chat("question", self.client)
+        self.run_app()
+        self.assertFalse(self.archive.path.exists())
+
+    def test_recall_is_explicit_bounded_and_never_rearchives_old_turns(self):
+        self.get.return_value = "7"
+        for i in range(7):
+            self.archive.append(str(i), "reply", i)
+        self.listen.side_effect = lambda: llm.chat("new", self.client)
+        self.run_app()
+        self.assertEqual(len(self.create.call_args.kwargs["messages"]), 2)
+        self.run_app("--recall-history")
+        messages = self.create.call_args.kwargs["messages"]
+        self.assertEqual([m["content"] for m in messages[1::2]], ["3", "4", "5", "6", "new", "new"])
+        self.assertEqual(len(self.archive.recent(20, 100)), 9)
+        self.assertFalse(llm._history)
+
+    def test_clear_when_disabled_needs_no_key_or_audio(self):
+        self.archive.append("old", "reply", 0)
+        self.run_app("--clear-history")
+        self.assertEqual(self.archive.recent(5, 100), [])
+        self.key.assert_not_called()
+        self.listen.assert_not_called()
+
+    def test_disabled_recall_and_invalid_settings_fail_before_login(self):
+        with patch("sys.stderr"):
+            for value in ("0", "-1", "366", "true"):
+                self.get.return_value = value
+                with self.assertRaises(SystemExit):
+                    self.run_app("--recall-history")
+        self.key.assert_not_called()
+        self.listen.assert_not_called()
+
+    def test_stateless_calls_and_failed_writes(self):
+        with llm.history_session(self.archive, False):
+            llm.chat("private", self.client, use_history=False)
+            with (
+                patch.object(self.archive, "append", side_effect=sqlite3.Error("private")),
+                self.assertLogs(llm.__name__) as log,
+            ):
+                self.assertEqual(llm.chat("private", self.client), "answer")
+            self.assertNotIn("private", str(log.output))
+            self.assertEqual(len(llm._history), 2)
+        self.assertEqual(self.archive.recent(5, 100), [])

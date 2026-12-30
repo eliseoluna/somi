@@ -1,14 +1,41 @@
 """LLM client for Somi - three way backend via OpenAI-compatible HTTP."""
 
 from contextlib import contextmanager, nullcontext
+import logging
+import sqlite3
+from time import time
 
 from openai import OpenAI
 
 from somi import settings
+from somi.archive import Archive
 
 # Conversation history: a list of {"role", "content"} dicts.
 _history: list[dict] = []
+_archive: Archive | None = None
 MAX_HISTORY_TURNS = 5
+
+
+@contextmanager
+def history_session(archive: Archive, recall: bool):
+    """Scope persistence and optional recall to one launcher invocation."""
+    global _archive
+    clear_history()
+    try:
+        if archive.days:
+            # Even without recall, prune expired records on startup.
+            try:
+                turns = archive.recent(MAX_HISTORY_TURNS if recall else 0, int(time()))
+            except (sqlite3.Error, OSError):
+                raise SystemExit("Cannot open local history. Check storage or disable history.") from None
+            for question, answer in turns:
+                _history.extend([{"role": "user", "content": question},
+                                 {"role": "assistant", "content": answer}])
+            _archive = archive
+        yield
+    finally:
+        _archive = None
+        clear_history()
 
 
 def get_llm_client() -> OpenAI:
@@ -52,6 +79,11 @@ def _remember(user, reply, use_history):
         # Commit only completed turns, keeping the first role after system a user.
         _history.extend([user, {"role": "assistant", "content": reply}])
         del _history[:-2 * MAX_HISTORY_TURNS]
+        if _archive is not None:
+            try:
+                _archive.append(user["content"], reply, int(time()))
+            except (sqlite3.Error, OSError):
+                logging.getLogger(__name__).warning("history_write_failed")
 
 
 @contextmanager

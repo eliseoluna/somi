@@ -89,6 +89,7 @@ class EntryPointTests(unittest.TestCase):
         events = []
         with (
             patch("sys.argv", ["somi"]),
+            patch.object(launch.settings, "get", return_value="0"),
             patch.object(launch, "configure_key", side_effect=lambda: events.append("key")),
             patch("somi.main.main", side_effect=lambda: events.append("listen")),
         ):

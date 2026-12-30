@@ -47,6 +47,7 @@ class HistoryTests(unittest.TestCase):
         self.assertFalse(llm._history)
 
     def test_stream_requires_stop_and_successful_playback(self):
+        archive = self.enterContext(patch.object(llm, "_archive"))
         from contextlib import nullcontext
         token = Mock(delta=Mock(content="Answer"), finish_reason=None)
         stop = Mock(delta=Mock(content=None), finish_reason="stop")
@@ -59,6 +60,8 @@ class HistoryTests(unittest.TestCase):
             list(reply)
             raise RuntimeError("playback failed")
         self.assertFalse(llm._history)
+        archive.append.assert_not_called()
         with llm.stream_chat("ask", self.client) as reply:
             self.assertEqual(list(reply), ["Answer"])
+        archive.append.assert_called_once()
         self.assertEqual([m["content"] for m in llm._history], ["ask", "Answer"])
