@@ -7,6 +7,8 @@ import numpy as np
 import sounddevice as sd
 from faster_whisper.vad import get_vad_model
 
+from somi.devices import read_input
+
 SAMPLE_RATE = 16000
 FRAME = 512  # 32 ms
 
@@ -36,7 +38,7 @@ def microphone():
 
 
 def read_frame(stream):
-    data, _ = stream.read(FRAME)
+    data, _ = read_input(stream, FRAME)
     return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
 
 

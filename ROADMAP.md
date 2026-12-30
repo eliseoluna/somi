@@ -1,0 +1,62 @@
+# Somi roadmap
+
+Windows is the primary target. See [DESIGN.md](DESIGN.md) for architecture,
+[README.md](README.md) for setup and [AGENTS.md](AGENTS.md) for development.
+Checked items have an implementation. Hardware and provider checks are listed separately.
+
+## Phase 1 — Stability · complete
+
+- [x] Recover from API errors and skip empty requests.
+- [x] Separate recording start and silence timeouts.
+- [x] Bound conversation history and reuse the wake model.
+- [x] Add structured logs and an offline test suite.
+- [x] Provide Windows setup and launch scripts.
+
+## Phase 2 — Natural conversations · wake validation pending
+
+- [x] Stream DeepSeek responses.
+- [x] Speak one sentence at a time with Kokoro.
+- [x] Detect speech locally with Silero.
+- [x] Interrupt playback with a replacement question.
+- [x] Allow follow-ups without repeating the wake word.
+- [ ] Validate a production wake model. A synthetic candidate exists. Keep the
+  bundled detector until real-world performance supports a change.
+
+## Phase 2.5 — Conversation polish · in progress
+
+- [x] Overlap streaming, synthesis and playback with bounded buffering.
+- [x] Detect interruptions while waiting for a response, during synthesis,
+  between sentences and during playback. Drop queued speech and keep interrupted replies out of history.
+- [x] Handle standalone stop, never mind and go to sleep commands locally.
+- [x] Measure transcription, first token, first audio and total turn time
+  without recording speech or text in logs.
+- [x] Recover from a disconnected microphone without silently switching inputs.
+- [ ] Compare wake recall, clipped first words and false wakes per hour on real
+  EarPods speech, ordinary conversation and background noise. Initial live
+  trials found missed wake-plus-question attempts. Use the [local check](README.md#check-the-wake-word-locally)
+  for more trials and longer background measurements. Verify first-word
+  capture separately in the voice loop.
+
+Before closing this phase, run the offline suite and a live Windows session.
+Check early interruptions, multiple follow-ups, silence, a provider failure,
+device reconnection and both listening settings. Compare response latency and
+gaps between sentences against the sequential implementation.
+
+## Phase 3 — Personal assistant · planned
+
+1. Add SQLite history with explicit retention, deletion and recall controls.
+2. Make personality and user preferences configurable. Separate remembered
+   facts from short-term conversation and limit what goes to the provider.
+3. Route tool requests for weather, time, calculations, reminders and calendar.
+4. Add a Windows tray control, then a settings and conversation window.
+5. Support authorized local actions with clear permission boundaries.
+
+## Later proposals
+
+| Phase | Scope |
+| --- | --- |
+| 4 | Floating companion, response popups and glance views |
+| 5 | Local document retrieval with explicit control over cloud context |
+| 6 | Opt-in screen awareness |
+| 7 | Advanced automation and optional sentry mode |
+| 8 | Portable `.somi` profiles and distribution |

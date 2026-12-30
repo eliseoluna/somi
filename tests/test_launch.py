@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import sounddevice as sd
 
-from somi import credentials, launch
+from somi import credentials, devices, launch
 
 
 class KeyTests(unittest.TestCase):
@@ -51,19 +51,19 @@ class MicrophoneTests(unittest.TestCase):
         self.devices = self.enterContext(patch.object(sd, "query_devices"))
         self.check = self.enterContext(patch.object(sd, "check_input_settings"))
         self.default = self.enterContext(patch.object(sd, "default"))
-        self.default.device = (1, 6)
+        self.default.device = [1, 6]
 
     def test_prefers_input_and_leaves_output_alone(self):
         mic = dict(name="Headset (EarPods)", index=11, max_input_channels=1)
         self.devices.side_effect = [
-            {"name": "Array"}, [dict(mic, index=6, max_input_channels=0), mic], mic
+            [dict(mic, index=6, max_input_channels=0), mic], mic
         ]
-        launch.configure_input()
-        self.assertEqual(self.default.device, (11, 6))
+        devices.configure_input()
+        self.assertEqual(self.default.device, [11, 6])
         self.check.assert_called_once_with(channels=1, samplerate=16000, dtype="int16")
 
     def test_no_silent_switch_to_other_microphone(self):
-        self.devices.side_effect = [{"name": "Array"}, []]
-        with self.assertRaisesRegex(SystemExit, "Connect"):
-            launch.configure_input()
+        self.devices.return_value = []
+        with self.assertRaises(sd.PortAudioError):
+            devices.configure_input()
         self.check.assert_not_called()

@@ -7,6 +7,7 @@ import sounddevice as sd
 from openwakeword.model import Model
 
 from somi import settings
+from somi.devices import read_input
 
 FRAME = 1280        # 80ms at 16kHz - openWakeWord's native frame size
 THRESHOLD = 0.5
@@ -50,7 +51,7 @@ def listen_for_wake_word(
 
     with stream:
         while True:
-            data, _ = stream.read(FRAME)
+            data, _ = read_input(stream, FRAME)
             frame = np.frombuffer(data, dtype=np.int16)
 
             prediction = model.predict(frame)

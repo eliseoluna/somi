@@ -3,7 +3,7 @@
 import io
 import json
 import unittest
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
 from unittest.mock import Mock, patch
 
 import httpx
@@ -15,6 +15,7 @@ from somi import llm, main
 
 class SessionTests(unittest.TestCase):
     def test_rate_limit_then_success_then_stop(self):
+        self.enterContext(patch.object(main, "configure_input"))
         requests = []
 
         def respond(request):
@@ -69,3 +70,35 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(events[-1]["event"], "stopped")
         for secret in ("test-key", "private", "second", "Ready"):
             self.assertNotIn(secret, console.getvalue())
+
+    def test_completed_stream_interrupted_before_history_commit(self):
+        from threading import Event
+
+        llm.clear_history()
+        self.addCleanup(llm.clear_history)
+        ready = Event()
+        response = Mock()
+        response.chat.completions.create.return_value = nullcontext([
+            Mock(choices=[Mock(delta=Mock(content="One. Two."), finish_reason="stop")])
+        ])
+        self.enterContext(patch.object(llm, "get_llm_client", return_value=nullcontext(response)))
+        self.enterContext(patch.object(llm.settings, "get", return_value="test"))
+        self.enterContext(patch.object(main, "record_until_silence", return_value=np.ones(512)))
+        self.enterContext(patch.object(main, "transcribe", side_effect=["question", "stop"]))
+        self.enterContext(patch.object(main, "monitor_response", return_value=nullcontext(None)))
+
+        def synthesize(text):
+            if text == "Two.":
+                ready.set()
+            return b"wav", 24000
+
+        def interrupt(*args):
+            self.assertTrue(ready.wait(2))
+            raise main.Interrupted(np.ones(512))
+
+        tts = Mock()
+        tts.synthesize.side_effect = synthesize
+        with patch.object(main, "play", side_effect=interrupt) as playback:
+            self.assertFalse(main.run_turn(tts))
+        playback.assert_called_once()
+        self.assertFalse(llm._history)

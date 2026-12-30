@@ -12,6 +12,7 @@ class WakeTests(unittest.TestCase):
             model = build.return_value
             model.models = {"hey_somi": object()}
             model.predict.return_value = {"hey_somi": 0.9}
+            stream.return_value.read_available = wake.FRAME
             stream.return_value.read.return_value = (bytes(wake.FRAME * 2), False)
             wake.listen_for_wake_word("first")
             wake.listen_for_wake_word("first")

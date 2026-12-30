@@ -79,11 +79,15 @@ def stream_chat(text, client=None, use_history=True):
         if not finished or not "".join(parts).strip():
             raise ChatError("Missing or empty completion.")
 
-    with (nullcontext(client) if client is not None else get_llm_client()) as api:
-        with api.chat.completions.create(
-            model=settings.get("llm", "model"), messages=messages, stream=True
-        ) as stream:
-            yield content(stream)
+    def read():
+        # The reader owns the HTTP connection. The calling turn owns history.
+        with (nullcontext(client) if client is not None else get_llm_client()) as api:
+            with api.chat.completions.create(
+                model=settings.get("llm", "model"), messages=messages, stream=True
+            ) as stream:
+                yield from content(stream)
+
+    yield read()
     reply = "".join(parts)
     if finished and any(ch.isalnum() for ch in reply):
         _remember(messages[-1], reply, use_history)

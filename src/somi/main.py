@@ -3,7 +3,6 @@
 import json
 import logging
 import math
-import re
 from time import perf_counter
 
 import httpx
@@ -12,9 +11,10 @@ from openai import OpenAIError
 
 from somi import settings
 from somi.capture import record_until_silence
+from somi.devices import configure_input, recover_input
 from somi.llm import ChatError, stream_chat
-from somi.play import Interrupted, play
-from somi.sentences import split_ready, split_sentences
+from somi.play import Interrupted, monitor_response, play
+from somi.pipeline import PipelineError, speak
 from somi.stt import transcribe
 from somi.tts import get_tts_backend
 from somi.tts.base import TTSEngine
@@ -32,22 +32,17 @@ class EventFormatter(logging.Formatter):
             "level": record.levelname,
             "event": record.getMessage(),
         }
-        for key in ("stage", "error", "status", "elapsed_ms"):
+        for key in ("stage", "error", "status", "elapsed_ms", "transcription_ms",
+                    "first_token_ms", "first_synthesis_ms", "first_audio_ms"):
             value = getattr(record, key, None)
             if value is not None:
                 event[key] = value
         return json.dumps(event)
 
 
-def spoken_sentences(chunks):
-    # Retain the last fragment until lookahead resolves decimals and initials.
-    pending = ""
-    for chunk in chunks:
-        pending += re.sub(r"[^\w\s.,!?;:'\"\-]", " ", chunk)
-        if any(mark in pending for mark in ".!?"):
-            ready, pending = split_ready(pending)
-            yield from ready
-    yield from split_sentences(pending)
+def is_stop_command(text: str) -> bool:
+    words = " ".join(text.casefold().split()).rstrip(".!?").rstrip()
+    return words in {"stop", "never mind", "nevermind", "go to sleep"}
 
 
 def run_turn(tts: TTSEngine, start_timeout_sec=4.0) -> bool:
@@ -70,31 +65,35 @@ def _respond(tts, audio, start_timeout_sec):
             logger.info("no_speech")
             return False
         stage = "transcription"
+        captured = perf_counter()
         text = transcribe(audio).strip()
+        timings = {"transcription_ms": round((perf_counter() - captured) * 1000)}
         if not text:
             logger.info("empty_transcript")
             return False
+        if is_stop_command(text):
+            logger.info("returning_to_wake")
+            return False
         stage = "chat"
-        spoke = False
-        with stream_chat(text) as chunks:
-            for sentence in spoken_sentences(chunks):
-                stage = "synthesis"
-                wav, rate = tts.synthesize(sentence)
-                stage = "playback"
-                play(wav, rate)
-                spoke = True
-                stage = "chat"
+        with stream_chat(text) as chunks, monitor_response() as listen:
+            stage = "playback"
+            try:
+                spoke = speak(chunks, tts, play, listen, timings, captured)
+            except PipelineError as failure:
+                stage = failure.stage
+                raise failure.error
         if not spoke:
             logger.info("no_speakable_reply")
             return False
-    except (OpenAIError, ChatError, httpx.HTTPError, json.JSONDecodeError, sd.PortAudioError) as exc:
+    except (OpenAIError, ChatError, httpx.HTTPError, json.JSONDecodeError) as exc:
         logger.warning("turn_failed", extra={
             "stage": stage,
             "error": type(exc).__name__,
             "status": getattr(exc, "status_code", None),
         })
         return False
-    logger.info("turn_complete", extra={"elapsed_ms": round((perf_counter() - start) * 1000)})
+    timings["elapsed_ms"] = round((perf_counter() - start) * 1000)
+    logger.info("turn_complete", extra=timings)
     return True
 
 
@@ -117,10 +116,18 @@ def main() -> None:
         raise ValueError("audio.follow_up_sec must be between 0 and 20.")
     tts = get_tts_backend()
     try:
+        try:
+            configure_input()
+        except sd.PortAudioError:
+            recover_input(logger)
         while True:
-            logger.info("listening_for_wake_word")
-            listen_for_wake_word()
-            conversation(tts, follow_up)
+            try:
+                logger.info("listening_for_wake_word")
+                listen_for_wake_word()
+                conversation(tts, follow_up)
+            except sd.PortAudioError:
+                # Unwind all input/output contexts before refreshing devices.
+                recover_input(logger)
     except KeyboardInterrupt:
         logger.info("stopped")
 

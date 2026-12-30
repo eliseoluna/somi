@@ -37,22 +37,6 @@ def configure_key() -> None:
     os.environ["SOMI_LLM_API_KEY"] = key
 
 
-def configure_input() -> None:
-    import sounddevice as sd
-
-    preferred = settings.get("audio", "input_device").strip()
-    current = sd.query_devices(kind="input")
-    if preferred and current["name"].casefold() != preferred.casefold():
-        for device in sd.query_devices():
-            if device["max_input_channels"] and device["name"].casefold() == preferred.casefold():
-                sd.default.device = (device["index"], sd.default.device[1])
-                break
-        else:
-            raise SystemExit(f"Connect {preferred} and restart Somi, or clear audio.input_device.")
-    sd.check_input_settings(channels=1, samplerate=16000, dtype="int16")
-    print("Microphone:", sd.query_devices(kind="input")["name"])
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group()
@@ -72,7 +56,6 @@ def main() -> None:
         configure_key()
     except credentials.StorageError as exc:
         raise SystemExit(f"Windows credential operation failed ({exc.args[0]}).") from None
-    configure_input()
     from somi.main import main as listen
 
     listen()

@@ -30,25 +30,32 @@ wake detection and recording, set its exact name in your local config.
 input_device = "Headset (EarPods)"
 ```
 
-If that microphone is unavailable, reconnect it and restart Somi. Set
+If that microphone is unavailable, Somi waits and checks again every two
+seconds. Reconnect it and say "Hey Somi" again. An audio failure ends the
+current turn. Somi keeps existing history and returns to wake detection
+after the input is available. Press Ctrl+C to quit while waiting. Set
 `input_device = ""` to follow the system default. Playback uses the default output.
 
 ### Speaking with Somi
 
-Somi starts speaking as complete sentences arrive. During playback, speak over
-Somi to interrupt and ask a new question. The microphone remains open for that
-utterance. Interrupted replies stay out of conversation history. Interruption
-only works during playback, so wait until you hear speech.
+Somi prepares the next sentence while the current one plays. After Whisper
+transcribes your request, you can interrupt while Somi waits for a reply,
+prepares speech or plays it. Speak your replacement question directly.
+Interrupted replies stay out of history.
+
+Say "stop", "never mind" or "go to sleep" on their own to return to wake
+detection. Somi handles these commands locally after transcription, including
+when you interrupt. They leave existing history intact.
 
 After a successful answer you have five seconds to start another question
 without saying "Hey Somi". Silence, a blank transcript or a failed request
 returns Somi to wake detection. History still lasts until exit. Nearby speech
-during playback or the follow-up window can be transcribed and sent to your
+during response generation, playback or the follow-up window can be transcribed and sent to your
 configured provider. Use EarPods or other headphones to avoid speaker feedback.
 There is no acoustic echo cancellation.
 
 These settings go in the existing `[audio]` section. Set `interruptible = false`
-to turn off listening during playback and `follow_up_sec = 0` to require the
+to turn off listening while Somi prepares and speaks a reply and `follow_up_sec = 0` to require the
 wake word after each answer. The allowed window is 0 to 20 seconds.
 
 ```toml
@@ -58,6 +65,18 @@ follow_up_sec = 5
 
 ## Development
 
+See [ROADMAP.md](ROADMAP.md) for phase status. Successful turns log durations
+in milliseconds without the transcript or reply.
+
+| Field | Measurement |
+| --- | --- |
+| `transcription_ms` | Local Whisper transcription |
+| `first_token_ms` | Start of stream reading to the first nonempty text chunk |
+| `first_synthesis_ms` | First call to the speech engine, including any model loading |
+| `first_audio_ms` | End of capture to the first synthesized WAV, before device playback |
+| `elapsed_ms` | Start of the turn through playback, including initial recording for ordinary turns |
+
+
 Run the offline tests from the repository root in PowerShell.
 
 ```powershell
@@ -65,6 +84,32 @@ Run the offline tests from the repository root in PowerShell.
 ```
 
 The tests simulate microphone input, playback and API requests. They do not require credentials.
+
+### Check the wake word locally
+
+Close any running Somi voice loop. Run this command from the repository root
+and wait for "Listening". It uses the selected microphone and compares the
+bundled detector with the candidate if available. Audio stays in memory. The
+check does not transcribe speech, contact a provider or change your settings.
+
+```powershell
+.\.venv\Scripts\python.exe check_wake.py --seconds 40
+```
+
+Say "Hey Somi" twice, then "Hey Somi, what time is it?" twice, followed by
+"I think so" and "Can you set a timer?" Leave three seconds between phrases.
+Compare trigger times against the voice intervals. Scores at or above 0.5
+trigger the detector. Interval peaks include about one second after speech
+to account for delayed detections. Three consecutive frames below threshold
+separate events. These are detector events, not counts of full conversations.
+
+For a background check, run the following during normal activity without
+saying the wake word. The hourly figure is an estimate. Repeat over longer
+sessions before comparing models.
+
+```powershell
+.\.venv\Scripts\python.exe check_wake.py --background --seconds 600
+```
 
 ### Experimental wake retraining
 

@@ -1,6 +1,7 @@
 from contextlib import nullcontext
 import json
 import unittest
+from threading import Event
 from unittest.mock import Mock, call, patch
 
 import httpx
@@ -14,6 +15,7 @@ class TurnTests(unittest.TestCase):
     def setUp(self):
         for name in ("record_until_silence", "transcribe", "stream_chat", "play"):
             setattr(self, name, self.enterContext(patch.object(main, name)))
+        self.monitor = self.enterContext(patch.object(main, "monitor_response", return_value=nullcontext(None)))
         self.record_until_silence.return_value = np.ones(512)
         self.transcribe.return_value = "hello"
         self.tts = Mock()
@@ -56,18 +58,32 @@ class TurnTests(unittest.TestCase):
         self.assertNotIn("sensitive", str(event))
         self.assertNotIn("hello", str(event))
 
-    def test_plays_each_sentence_before_synthesizing_the_next(self):
-        self.stream_chat.return_value = nullcontext(["**Welcome!** The price is 3.50. Anything else?"])
-        events = Mock()
-        events.attach_mock(self.tts.synthesize, "speak")
-        events.attach_mock(self.play, "play")
-        self.tts.synthesize.side_effect = [(b"a", 24000), (b"b", 22050), (b"c", 24000)]
-        main.run_turn(self.tts)
+    def test_stream_and_synthesis_overlap_ordered_playback(self):
+        playing = Event()
+        ready = Event()
+
+        def chunks():
+            yield "**Welcome!** The"
+            self.assertTrue(playing.wait(2))
+            yield " price is 3.50. Anything else?"
+
+        def synthesize(sentence):
+            if sentence == "The price is 3.50.":
+                ready.set()
+            return sentence.encode(), 24000
+
+        def play(wav, rate):
+            playing.set()
+            self.assertTrue(ready.wait(2))
+
+        self.stream_chat.return_value = nullcontext(chunks())
+        self.tts.synthesize.side_effect = synthesize
+        self.play.side_effect = play
+        self.assertTrue(main.run_turn(self.tts))
         self.stream_chat.assert_called_once_with("hello")
-        self.assertEqual(events.mock_calls, [
-            call.speak("Welcome!"), call.play(b"a", 24000),
-            call.speak("The price is 3.50."), call.play(b"b", 22050),
-            call.speak("Anything else?"), call.play(b"c", 24000),
+        self.assertEqual(self.play.call_args_list, [
+            call(b"Welcome!", 24000), call(b"The price is 3.50.", 24000),
+            call(b"Anything else?", 24000),
         ])
 
     def test_no_words_skips_synthesis(self):
@@ -87,7 +103,6 @@ class TurnTests(unittest.TestCase):
     def test_streamed_boundaries_and_early_playback(self):
         def chunks():
             yield 'Dr. J. Smith paid 3.50. "W'
-            self.play.assert_called_once_with(b"wav", 24000)
             yield from 'hy?!" Wait... More'
         self.stream_chat.return_value = nullcontext(chunks())
         main.run_turn(self.tts)
@@ -102,7 +117,8 @@ class TurnTests(unittest.TestCase):
         main.run_turn(self.tts)
         self.record_until_silence.assert_called_once()
         self.assertIs(self.transcribe.call_args.args[0], replacement)
-        self.assertEqual(self.tts.synthesize.call_args_list, [call("One."), call("Three.")])
+        self.assertEqual(self.play.call_count, 2)
+        self.tts.synthesize.assert_called_with("Three.")
 
     def test_follow_ups_until_silence(self):
         self.record_until_silence.side_effect = [np.ones(1), np.ones(1), np.array([])]
@@ -118,3 +134,105 @@ class TurnTests(unittest.TestCase):
         self.stream_chat.return_value = nullcontext(["Okay."])
         main.conversation(self.tts, 0)
         self.record_until_silence.assert_called_once()
+
+    def test_interrupt_while_waiting_for_first_chunk(self):
+        started, release, closed = Event(), Event(), Event()
+        replacement = np.ones(16)
+
+        def chunks():
+            try:
+                started.set()
+                release.wait(3)
+                yield "Stale."
+            finally:
+                closed.set()
+
+        def listen():
+            self.assertTrue(started.wait(2))
+            raise main.Interrupted(replacement)
+
+        self.monitor.side_effect = [nullcontext(listen), nullcontext(None)]
+        self.stream_chat.side_effect = [nullcontext(chunks()), nullcontext(["Replacement."])]
+        try:
+            self.assertTrue(main.run_turn(self.tts))
+        finally:
+            release.set()
+        self.assertTrue(closed.wait(2))
+        self.tts.synthesize.assert_called_once_with("Replacement.")
+        self.assertIs(self.transcribe.call_args.args[0], replacement)
+
+    def test_interrupt_during_synthesis_discards_result(self):
+        started, release, finished = Event(), Event(), Event()
+
+        def synthesize(text):
+            started.set()
+            release.wait(3)
+            finished.set()
+            return b"stale", 24000
+
+        def listen():
+            self.assertTrue(started.wait(2))
+            raise main.Interrupted(np.ones(16))
+
+        self.monitor.return_value = nullcontext(listen)
+        self.stream_chat.return_value = nullcontext(["One. Two. Three."])
+        self.transcribe.side_effect = ["first", ""]
+        self.tts.synthesize.side_effect = synthesize
+        try:
+            self.assertFalse(main.run_turn(self.tts))
+        finally:
+            release.set()
+        self.assertTrue(finished.wait(2))
+        self.play.assert_not_called()
+        self.tts.synthesize.assert_called_once_with("One.")
+
+    def test_partial_stream_failure_does_not_speak_tail(self):
+        def chunks():
+            yield "First. Partial"
+            raise httpx.ReadTimeout("private")
+
+        self.stream_chat.return_value = nullcontext(chunks())
+        with self.assertLogs(main.logger, "WARNING") as logs:
+            self.assertFalse(main.run_turn(self.tts))
+        self.assertEqual(logs.records[0].stage, "chat")
+        self.tts.synthesize.assert_called_once_with("First.")
+
+    def test_local_commands_end_conversation_without_chat(self):
+        for phrase in ("stop", "  STOP.  ", "never mind", "Never   Mind!", "Nevermind.",
+                       "go to sleep", "go  to   sleep?"):
+            with self.subTest(phrase=phrase):
+                self.transcribe.return_value = phrase
+                self.assertFalse(main.run_turn(self.tts))
+        self.stream_chat.assert_not_called()
+        self.tts.synthesize.assert_not_called()
+
+    def test_embedded_commands_still_reach_chat(self):
+        for text in ("stop now", "please stop", "I want to go to sleep", "go to sleeps",
+                     "stop, please", "How do I stop a timer?"):
+            with self.subTest(text=text):
+                self.transcribe.return_value = text
+                self.stream_chat.return_value = nullcontext(["Okay."])
+                self.assertTrue(main.run_turn(self.tts))
+                self.stream_chat.assert_called_with(text)
+
+    def test_interrupted_stop_skips_follow_up(self):
+        self.transcribe.side_effect = ["tell me more", "Stop!"]
+        self.stream_chat.return_value = nullcontext(["One. Two."])
+        self.play.side_effect = main.Interrupted(np.ones(512))
+        main.conversation(self.tts, 5)
+        self.stream_chat.assert_called_once_with("tell me more")
+        self.record_until_silence.assert_called_once()
+        self.play.assert_called_once()
+
+    def test_turn_timings_exclude_text(self):
+        self.stream_chat.return_value = nullcontext(["sensitive reply. Second."])
+        with self.assertLogs(main.logger, "INFO") as logs:
+            self.assertTrue(main.run_turn(self.tts))
+        event = json.loads(main.EventFormatter().format(logs.records[-1]))
+        for name in ("transcription_ms", "first_token_ms", "first_synthesis_ms",
+                     "first_audio_ms", "elapsed_ms"):
+            self.assertGreaterEqual(event[name], 0)
+        self.assertGreaterEqual(event["elapsed_ms"], event["first_audio_ms"])
+        self.assertGreaterEqual(event["first_audio_ms"], event["transcription_ms"])
+        self.assertNotIn("sensitive", str(event))
+        self.assertNotIn("hello", str(event))

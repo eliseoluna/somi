@@ -12,6 +12,7 @@ class CaptureTests(unittest.TestCase):
             patch.object(capture, "VoiceDetector", return_value=lambda x: float(x[0] > 0)),
             patch.object(capture.sd, "RawInputStream") as stream,
         ):
+            stream.return_value.__enter__.return_value.read_available = capture.FRAME
             read = stream.return_value.__enter__.return_value.read
             read.side_effect = (
                 (np.full(capture.FRAME, level, dtype=np.int16).tobytes(), False)

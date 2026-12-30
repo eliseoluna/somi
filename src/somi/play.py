@@ -1,6 +1,7 @@
 """Playback for Somi using sounddevice"""
 
 import io
+from contextlib import contextmanager
 
 import numpy as np
 import sounddevice as sd
@@ -19,6 +20,31 @@ class Interrupted(Exception):
         self.audio = audio
 
 
+class _SpeechStarted(Exception):
+    pass
+
+
+@contextmanager
+def monitor_response():
+    """Use one detector and input stream across generation, synthesis and output."""
+    if settings.get("audio", "interruptible").lower() != "true":
+        yield None
+        return
+
+    speech = Utterance(onset_frames=5, threshold=0.75)
+    with microphone() as stream:
+        def listen():
+            speech.feed(read_frame(stream))
+            if speech.frames:
+                raise _SpeechStarted
+
+        try:
+            yield listen
+        except _SpeechStarted:
+            # Output and queued work have stopped. Keep recording the same input.
+            raise Interrupted(speech.finish(stream)) from None
+
+
 def _device_sample_rate() -> int | None:
     """Best-effort device sample rate; None if underterminable."""
     try:
@@ -27,7 +53,7 @@ def _device_sample_rate() -> int | None:
         return None
 
 
-def play(wav_bytes: bytes, sample_rate: int) -> None:
+def play(wav_bytes: bytes, sample_rate: int, listen=None) -> None:
     audio, _ = sf.read(io.BytesIO(wav_bytes), dtype="float32")
 
     # Resample once up front so the OS does zero real-time resampling
@@ -41,20 +67,17 @@ def play(wav_bytes: bytes, sample_rate: int) -> None:
         audio = audio.astype(np.float32)
         sample_rate = device_rate
 
-    if settings.get("audio", "interruptible").lower() != "true":
-        sd.play(audio, samplerate=sample_rate, blocksize=4096, latency="high")
+    sd.play(audio, samplerate=sample_rate, blocksize=4096, latency="high")
+    if listen is None:
         sd.wait()
         return
 
-    speech = Utterance(onset_frames=5, threshold=0.75)
-    with microphone() as stream:
-        sd.play(audio, samplerate=sample_rate, blocksize=4096, latency="high")
-        output = sd.get_stream()
-        try:
-            while output.active:
-                speech.feed(read_frame(stream))
-                if speech.frames:
-                    output.abort()
-                    raise Interrupted(speech.finish(stream))
-        finally:
-            sd.stop()
+    output = sd.get_stream()
+    try:
+        while output.active:
+            listen()
+    except BaseException:
+        output.abort()
+        raise
+    finally:
+        sd.stop()
