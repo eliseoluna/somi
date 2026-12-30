@@ -307,10 +307,22 @@ Response popups and developer transcripts require explicit opt-in.
 
 ### Calendar integration
 
-Start with Google Calendar behind a provider-independent manager. Define
-shared event, time range and availability types so future providers such as
-Outlook or CalDAV can reuse the same voice commands and views. Keep local
-timers and reminders separate from calendar events.
+The read-only core in `somi.calendar` works with one or more calendar
+providers. `CalendarManager.schedule(window)` reads a single snapshot.
+`Schedule.events` keeps titles for local views. `busy()` and `free(minimum)`
+return only time ranges. Transparent events appear on the schedule without
+blocking time. Local timers and reminders remain separate.
+
+Ranges use UTC instants and exclude the end. For all-day events, use
+`TimeRange.days` with the source calendar's time zone and exclusive end date.
+Each provider must fetch all pages, include events already underway, expand
+recurring series and apply exceptions. Give each occurrence a stable ID
+unique within the provider. The manager ignores cancelled instances and
+identical duplicates. Conflicting copies or a failed read from any provider
+raise `CalendarUnavailable` so callers cannot mistake missing data for free time.
+
+Google Calendar will be the first live provider. The remaining steps are
+shared by the voice and desktop interfaces.
 
 1. Start with read-only Google authorization in the browser. Keep tokens in
    Windows Credential Manager. Provide connection status and disconnect

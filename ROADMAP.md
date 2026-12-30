@@ -78,7 +78,7 @@ Keep live device and wake validation tracked separately under Phase 2.5.
 
 ### Calendar and reliability
 
-- [ ] 3.3.5A. Define the [calendar manager](DESIGN.md#calendar-integration),
+- [x] 3.3.5A. Define the [calendar manager](DESIGN.md#calendar-integration),
   provider interface, shared event types and availability calculations.
   Test overlaps, all-day events, recurrence and time zones with synthetic data.
 - [ ] 3.3.5B. Connect Google Calendar first. Add read-only OAuth, secure token
