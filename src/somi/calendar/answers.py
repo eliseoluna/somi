@@ -1,5 +1,6 @@
 """Build spoken answers in the computer's local time, without an LLM."""
 
+from calendar import monthrange
 from datetime import UTC, datetime, time, timedelta
 
 from .manager import CalendarManager, Schedule
@@ -23,6 +24,12 @@ def _dates(day, today):
         return today, 7 - today.weekday()
     if day == "next week":
         return today + (7 - today.weekday()) * _DAY, 7
+    if day in ("this month", "next month"):
+        remaining = monthrange(today.year, today.month)[1] - today.day + 1
+        if day == "this month":
+            return today, remaining
+        first = today + remaining * _DAY
+        return first, monthrange(first.year, first.month)[1]
     weekday = WEEKDAYS.index(day.split()[-1])
     offset = weekday - today.weekday()
     if day.startswith("next "):

@@ -49,6 +49,13 @@ class ParseTests(unittest.TestCase):
         self.check(parse("What does my day look like?"), "schedule", "today", "")
         self.check(parse("What’s next on my schedule?"), "next", "", "")
 
+    def test_month_follow_ups_need_context_and_keep_requested_duration(self):
+        self.assertIsNone(parse("Can you check for next month?"))
+        previous = parse("Find me a free hour this month")
+        self.check(parse("Could you check next month?", previous), "slot", "next month", "", 60)
+        self.assertIsNone(parse("Can you check the weather next week?", previous))
+        self.check(parse("What was on my calendar next month?"), "schedule", "next month", "")
+
     def test_invalid_time_does_not_broaden_to_full_day(self):
         self.assertEqual(parse("Am I free tomorrow at three?").kind, "help")
         self.assertEqual(parse("Cancel my meeting with Alex").kind, "help")

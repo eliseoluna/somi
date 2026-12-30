@@ -114,7 +114,7 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
         query = calendar.route(text) if not reply else None
         stage = "chat"
         if query:
-            dev.show("Route", "local calendar")
+            dev.show("Route", f"local calendar ({query.kind})")
             response = nullcontext(calendar.chunks(query, tts))
         else:
             calendar.previous = None

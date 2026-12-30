@@ -25,7 +25,7 @@ class VoiceCalendar:
         # Executed by the interruptible pipeline reader. Never mutate session
         # state here, as a cancelled lookup may outlive the foreground turn.
         if query.kind == "help":
-            yield "I can only read your calendar. Try asking what's on my calendar tomorrow."
+            yield "I didn't check your calendar. I can only read it. Try asking what's on my calendar next week."
         elif settings.get("tools", "mode") not in ("auto", "enabled", "local"):
             yield "Calendar tools are disabled."
         elif tts is remote:

@@ -83,12 +83,16 @@ Use local Kokoro speech and tools mode `auto`, `enabled` or `local`. After
 | Say | What Somi checks |
 | --- | --- |
 | “What's on my calendar today?” | Up to four events and a count of any others |
+| “What's on my calendar next month?” | The full following calendar month |
+| “Can you check about next week?” | Repeat the previous calendar query for next week |
 | “When's my next appointment?” | The next event starting in the next 30 calendar days |
 | “Am I free tomorrow afternoon?” | Up to three openings without reading titles |
 | “What about Friday?” | The same question for Friday afternoon during this conversation |
 | “Find me a free hour this week.” | The first available hour from 9 AM to 5 PM, including weekends |
 
-Times use the computer's local clock. Weeks start Monday. Morning means
+“This month” covers today through month end. “Check for next month” works
+as a follow-up in the same conversation. After a new wake, mention your
+calendar again. Times use the computer's local clock. Weeks start Monday. Morning means
 6 AM to noon, afternoon noon to 6 PM and evening 6 to 10 PM. A period
 overrides the default 9 AM to 5 PM slot search. Availability starts no
 earlier than now. Slot suggestions do not reserve time. The next event can

@@ -6,7 +6,7 @@ import re
 from somi.reminders.duration import parse_duration
 
 WEEKDAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
-_DAY = rf"today|tomorrow|this week|next week|(?:next |this )?(?:{'|'.join(WEEKDAYS)})"
+_DAY = rf"today|tomorrow|(?:this|next) (?:week|month)|(?:next |this )?(?:{'|'.join(WEEKDAYS)})"
 _WHEN = re.compile(
     rf"(?:(?:on |for )?(?P<day>{_DAY})\b)?"
     r"(?:\s*(?:this |in the )?(?P<period>morning|afternoon|evening))?"
@@ -16,7 +16,7 @@ _NEXT = (
     r"(?:my |the )?next (?:appointment|meeting|event|on my (?:calendar|schedule))"
 )
 _SCHEDULE = (
-    r"(?:what(?:'s| is) (?:on|in) my (?:google )?(?:calendar|schedule|agenda)"
+    r"(?:what(?:'s| is| was(?= .*next (?:month|week)\b)) (?:on|in) my (?:google )?(?:calendar|schedule|agenda)"
     r"|what(?:'s| is) my (?:calendar|schedule|agenda)"
     r"|what does my (?:calendar|schedule|day) look like"
     r"|what(?:'s| is) (?:scheduled|planned)"
@@ -47,7 +47,7 @@ def parse(text: str, previous: Query | None = None) -> Query | None:
     words = " ".join(text.casefold().replace("’", "'").replace(",", " ").split()).strip(".?! ")
     words = re.sub(r"^(?:please |(?:can|would|could) you )+| please$", "", words)
     words = re.sub(r"\b(\d+)-(?=minutes?|hours?)", r"\1 ", words)
-    follow = re.fullmatch(r"(?:(?:what about|how about|and) )?(.+)", words)
+    follow = re.fullmatch(r"(?:and )?(?:(?:what about|how about|check(?: for| about)?) )?(.+)", words)
     if previous and follow:
         when = _WHEN.fullmatch(follow[1])
         if when and (when["day"] or when["period"]):

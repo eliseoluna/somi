@@ -35,6 +35,18 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(self.play.call_count, 2)
         self.stream_chat.assert_not_called()
 
+    def test_calendar_month_and_week_follow_ups_stay_local(self):
+        self.transcribe.side_effect = [
+            "What's on my calendar next month?",
+            "Can you check for next month?",
+            "Can you check about next week?",
+            "stop",
+        ]
+        main.conversation(self.tts, 4)
+        self.assertEqual([(call.args[0].kind, call.args[0].day) for call in self.answer.call_args_list],
+                         [("schedule", "next month"), ("schedule", "next month"), ("schedule", "next week")])
+        self.stream_chat.assert_not_called()
+
     def test_new_wake_and_topic_switch_clear_context(self):
         self.transcribe.side_effect = ["What's on my calendar?", "Hello", "What about Friday?",
                                        "When's my next meeting?", "stop", "What about Sunday?"]
