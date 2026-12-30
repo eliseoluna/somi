@@ -232,99 +232,99 @@ replacing the installed model.
   44.1/48kHz; resampling once up front (scipy) instead of letting PipeWire do it
   live under load eliminated choppy/stretched audio when other sources play.
 
-## Future desktop interface
+## Unified desktop architecture
 
-The Windows tray and main window come first. The voice loop can run headless.
-The overlay and glance views are later additions.
+**One Somi installation runs one assistant per user session.** The system
+tray, main window and optional floating companion all control the same
+assistant. Calendar, weather, reminders and future integrations belong inside
+Somi. None creates its own tray icon, listener or application lifecycle.
 
-### The Three States
+This is the accepted desktop design. The current release still runs from the
+terminal. See the [implementation order](ROADMAP.md#desktop-application).
 
+| Interface | Responsibility | Lifetime |
+| --- | --- | --- |
+| Windows system tray | Show status, open Somi, pause or resume listening, mute speech and quit | Available throughout the desktop session |
+| Main window | Manage settings, connections, conversations, memory, reminders, calendar, weather and diagnostics | Open from the tray or companion. Close to hide |
+| Floating companion | Show a resizable circle, voice activity, brief replies and optional weather or calendar popups | Optional in Phase 4. Hiding it leaves the tray accessible |
 
-State 1 — circle (resting)      State 2 — popup (glance)      State 3 — full window
+For example, clicking the next appointment in the companion opens the
+Calendar page of the existing main window. Closing that window returns to
+the tray and restores the companion if enabled. The microphone and reminder
+scheduler continue running unless explicitly paused or stopped.
 
+### Core and desktop processes
 
-| State | What it is                        | Content                                            |
-|-------|-----------------------------------|----------------------------------------------------|
-| 1     | Small circle, always-on-top       | Resize (+/-), expand, weather, calendar, on/off    |
-| 2     | Small popup docked next to circle | Response text, or weather/calendar glance          |
-| 3     | Normal window                     | Settings, chat history, RAG, full weather/calendar |
+Keep the Python core runnable without Qt for terminal use, development and
+offline tests. One core owns microphone capture, loaded models, playback,
+conversation state, configuration, permissions and scheduling. It also owns
+the weather and calendar managers. A second launch should activate or attach
+to the running instance before allocating audio devices or loading models.
 
-Transitions:
+Use **PySide6 with Qt Quick and QML** for the desktop. One Qt process owns
+the tray icon and both top-level windows. Use a normal resizable main window
+and a separate frameless companion with docked popups. Keep rendering and
+input on the Qt event loop. Run inference, network calls and scheduling
+outside that loop.
 
-- 1 -> 2 : triggered by the voice loop (Somi speaks) OR user click (weather/calendar)
-- 1 -> 3 : user clicks expand (the ONLY way into state 3)
-- 3 -> 1 : user collapses, or auto after idle
-- 2 -> 1 : Somi finishes speaking, or user dismisses
+```text
+Windows tray       Main window       Floating companion
+     |                  |                    |
+     +------------------+--------------------+
+                        |
+              PySide6 desktop controller
+                        |
+              Local commands and events
+                        |
+                    Somi core
+             /          |          \
+       Voice loop   Conversation   Tools and schedules
+```
 
-### Glance vs Full
+Use a user-scoped local connection between the desktop and core. The desktop
+requests a state snapshot on connection, sends named commands and renders
+state changes confirmed by the core. Show waiting, listening, thinking,
+speaking, paused and error states consistently across views. Send only the
+data needed by each view. Keep credentials out of QML, events and logs.
+Response popups and developer transcripts require explicit opt-in.
 
-Every feature gets two renderings — the organizing principle of the whole GUI:
+### Lifecycle and controls
 
-- Glance (state 2): at-a-glance, minimal interaction
-- Full (state 3): the tab where you actually do things
+- Opening a window or reconnecting the desktop must reuse the running core.
+  On a lost connection, show a disconnected state and reconnect before
+  offering actions that depend on live state.
+- Pause listening releases the microphone. Muting speech controls audio
+  output independently. Keep the reminder schedule intact under both controls.
+- Closing the main window hides it while the tray is available. If the tray
+  is unavailable, keep a visible way to reopen controls or quit.
+- **Quit Somi** stops capture, playback and background work, closes local
+  resources and exits the desktop and core. Preserve pending reminders.
+- Backend selection and local server start/stop controls remain separate
+  from microphone pause. Use the existing service manager. Cloud fallback
+  requires an explicit user preference.
+- Validate Windows first. Keep Linux terminal support independent of tray
+  availability and test companion positioning on Wayland separately.
 
-Weather: glance = current + today; full = change location, extended forecast.
-Calendar: glance = today/next events; full = create/edit events + reminders.
-Response: glance = the popup; full = chat history tab.
+### Calendar integration
 
-Two kinds of state-2 popups (different plumbing)
+Start with Google Calendar behind a provider-independent manager. Define
+shared event, time range and availability types so future providers such as
+Outlook or CalDAV can reuse the same voice commands and views. Keep local
+timers and reminders separate from calendar events.
 
-- Automatic — Somi's response. Triggered by the voice loop (external event).
-  Rides the publish/subscribe IPC seam.
-- Clicked — weather/calendar. Triggered by the user inside the GUI.
-  Pure GUI-internal state, no IPC needed.
+1. Start with read-only Google authorization in the browser. Keep tokens in
+   Windows Credential Manager. Provide connection status and disconnect
+   controls in Somi. Never require a second tray application.
+2. Handle schedule, next-event and free/busy queries locally where possible.
+   Use busy intervals for availability. Keep event titles, descriptions,
+   locations and attendees out of cloud context and saved chats by default.
+3. Add creating and editing events after the main window can preview changes.
+   Request write access separately. Require confirmation of the calendar,
+   event, date, time zone and affected recurrence before each write. Make
+   attendee notifications and deletions explicit. Enforce this in the core
+   for voice and graphical commands alike.
 
-Same visual language, different event sources. Don't conflate them in code.
-
-### Two windows under the hood
-
-States 1+2 are a floating overlay; state 3 is a normal window. Qt can't live-swap
-FramelessWindowHint + WindowStaysOnTopHint for a normal window, so it's two
-top-level windows, never visible at once:
-
-- Overlay window: frameless, always-on-top -> circle (state 1) + popups (state 2)
-- Main window: normal, resizable -> everything in state 3
-
-Expanding hides the overlay and shows the main window; collapsing reverses it.
-
-### Linux and Wayland
-
-State 3 is easy (normal window). States 1+2 are hard: a frameless always-on-top
-circle that stays put in a corner needs the layer-shell protocol (what dunst and
-waybar use). Build order is therefore the reverse of visual order:
-
-1. State 3 (normal window) — the functional heart, easy, forces the IPC plumbing
-2. States 1+2 (overlay) — layer-shell / corner positioning, cosmetics on top
-
-### Button set (state 1)
-
-- Resize (+/-) — browser-zoom style, fixed increments
-- Expand — the only path into state 3 (settings, chat, RAG all live there)
-- Weather — glance popup
-- Calendar — glance popup
-- On/off — the hybrid toggle (below), duplicated in settings
-
-### On/off switch (hybrid)
-
-Present on the circle AND in settings. Two independent settings:
-
-- Brain switch: local / api / desktop
-- Server on/off + fallback: if the local brain is off, either fall back to
-  cloud api automatically, or report "brain offline" — user choice.
-
-Built on service.py (start/stop the local server) + the backend config.
-
-### Tool dependencies
-
-The automatic response popup needs the voice loop to publish state. Weather
-and calendar views also need working tools and user-authorized data access.
-Build those tools before their glance views.
-
-### Process split
-
-The voice loop and the GUI stay separate processes. The loop publishes state
-messages ({"state": "speaking", "text": "..."}); the GUI subscribes and
-renders. Somi runs fine headless (no GUI) or with the notifier attached.
+## Longer-term proposals
 
 ### RAG (brainstorm)
 

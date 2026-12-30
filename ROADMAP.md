@@ -75,20 +75,51 @@ Keep live device and wake validation tracked separately under Phase 2.5.
   daily and weekly repeats, confirmed cancellation and missed-alert recovery.
   Validate live wake-to-alert timing on EarPods. Background startup and
   notifications remain future Windows tray work.
-- [ ] 3.3.5. Connect a calendar with read-only access first.
+
+### Calendar and reliability
+
+- [ ] 3.3.5A. Define the [calendar manager](DESIGN.md#calendar-integration),
+  provider interface, shared event types and availability calculations.
+  Test overlaps, all-day events, recurrence and time zones with synthetic data.
+- [ ] 3.3.5B. Connect Google Calendar first. Add read-only OAuth, secure token
+  storage, connection status and disconnect controls.
+- [ ] 3.3.5C. Answer schedule, next-event and availability questions. Verify
+  follow-ups and privacy filtering before connecting calendar views.
 - [ ] 3.3.6. Validate multi-tool reliability, permissions and latency.
+
+### Desktop application
+
+Follow the [unified desktop architecture](DESIGN.md#unified-desktop-architecture).
+Build the shared lifecycle and tray before the optional routing experiment.
+Every feature uses the same Somi core and one tray icon.
+
+- [ ] 3.4A. Separate the headless core from desktop startup. Add single-instance
+  handling, local commands, state events, reconnection and orderly shutdown.
+  Verify a second launch cannot duplicate microphone capture or reminders.
+- [ ] 3.4B. Build the Windows tray with PySide6. Show status, open Somi,
+  pause listening, mute speech and quit. Measure startup and idle memory.
+- [ ] 3.4C. Build the main window and settings with Qt Quick and QML. Verify
+  close-to-tray, reopening and access when the tray is unavailable.
+- [ ] 3.4D. Add conversation, memory and opt-in developer views.
+- [ ] 3.4E. Add calendar, reminder and weather management within Somi.
+- [ ] 3.4F. Add calendar creation and editing with separate write authorization
+  and confirmed previews. Cover invitations, recurring events and deletion.
+- [ ] 3.4G. Add opt-in Windows startup and notifications. Verify sleep, resume,
+  missed reminders and quitting without orphaned processes.
+
+### Routing and local actions
+
 - [ ] 3.3.7. Benchmark optional semantic routing against shortcuts and DeepSeek.
   Compare a small local classifier, embeddings, Jev and OpenJEV on synthetic
   utterances. Measure errors, latency, memory, CPU/GPU use, privacy and cost
   before adopting another runtime. Keep permissions deterministic.
-- [ ] Add a Windows tray control, then a settings and conversation window.
-- [ ] Support authorized local actions with clear permission boundaries.
+- [ ] 3.5. Support authorized local actions with clear permission boundaries.
 
 ## Later proposals
 
 | Phase | Scope |
 | --- | --- |
-| 4 | Floating companion, response popups and glance views |
+| 4 | Optional Qt Quick companion with response, weather and calendar popups linked to the same main window and core |
 | 5 | Local document retrieval with explicit control over cloud context |
 | 6 | Opt-in screen awareness |
 | 7 | Advanced automation and optional sentry mode |
