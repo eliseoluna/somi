@@ -3,11 +3,12 @@ from datetime import UTC, datetime, time, timedelta
 import unittest
 from unittest.mock import Mock, patch
 
+import httpx
 import numpy as np
 
 from somi import dev, llm, main
 from somi.archive import Archive
-from somi.calendar import Event, TimeRange, voice
+from somi.calendar import Event, TimeRange, google, voice
 from somi.tools.weather import Place, Weather
 
 
@@ -63,6 +64,54 @@ class ToolConversationTests(unittest.TestCase):
             self.talk("What's on my calendar tomorrow?", "Will it rain then?")
         self.lookup.assert_not_called()
         self.assertIn("Enable weather", str(self.tts.synthesize.call_args_list))
+
+    def test_expired_google_grant_prompts_reconnect_without_using_event_context(self):
+        saved = '{"client_id":"example.apps.googleusercontent.com","client_secret":"synthetic","refresh_token":"saved"}'
+        respond = Mock(return_value=httpx.Response(
+            400, json={"error": "invalid_grant", "error_description": "private detail"}
+        ))
+        client = httpx.Client(transport=httpx.MockTransport(respond))
+        with (
+            patch.object(voice, "GoogleCalendar", google.GoogleCalendar),
+            patch.object(google.credentials, "read", return_value=saved),
+            patch.object(google.httpx, "Client", return_value=client),
+        ):
+            self.talk("When's my next appointment?", "Will it rain then?")
+
+        respond.assert_called_once()
+        self.assertEqual(str(respond.call_args.args[0].url), google.TOKEN)
+        spoken = str(self.tts.synthesize.call_args_list)
+        self.assertIn("calendar connect", spoken)
+        self.assertIn("Which hour", spoken)
+        self.assertNotIn("private detail", spoken)
+        self.lookup.assert_not_called()
+
+    def test_failed_availability_clears_event_time_and_calendar_can_retry(self):
+        self.read.side_effect = [[self.meeting], OSError("private detail"), [self.meeting]]
+        self.talk("When's my next appointment?", "Am I free afterwards?",
+                  "Will it rain then?", "When's my next appointment?", "Will it rain then?")
+
+        self.lookup.assert_called_once_with(self.weather.home, at=self.meeting.when.start)
+        spoken = str(self.tts.synthesize.call_args_list)
+        self.assertIn("Check your connection and try again", spoken)
+        self.assertIn("Which hour", spoken)
+        self.assertNotIn("You're free", spoken)
+        self.assertNotIn("private detail", spoken)
+
+    def test_weather_outage_can_recover_after_a_fresh_calendar_request(self):
+        weather = Weather(Mock(), self.weather.home, False)
+        weather.client.read.side_effect = [OSError("private detail"), ({}, 0, False)]
+        with patch.object(llm, "_weather", weather), patch("somi.tools.weather.describe",
+                                                          return_value="Sunny.") as describe:
+            self.talk("When's my next appointment?", "Will it rain then?",
+                      "When's my next appointment?", "Will it rain then?")
+
+        self.assertEqual(weather.client.read.call_count, 2)
+        describe.assert_called_once_with({}, "now", "summary", False, at=self.meeting.when.start)
+        spoken = str(self.tts.synthesize.call_args_list)
+        self.assertIn("couldn't get a reliable forecast", spoken)
+        self.assertIn("Sunny.", spoken)
+        self.assertNotIn("private detail", spoken)
 
     def test_no_guess_after_multiple_events(self):
         self.read.return_value = [self.meeting, Event(occurrence_id="two", when=self.meeting.when)]

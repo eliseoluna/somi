@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from .manager import CalendarManager, Schedule
 from .models import TimeRange
-from .provider import CalendarUnavailable
+from .provider import CalendarReconnect, CalendarUnavailable
 from .queries import Query, WEEKDAYS
 from .title import spoken_title
 
@@ -139,8 +139,10 @@ def answer(query: Query, manager: CalendarManager, *, now=None, zone=None,
         return "That time has already passed."
     try:
         schedule = manager.schedule(TimeRange(windows[0].start, windows[-1].end))
+    except CalendarReconnect:
+        return "I couldn't check your calendar. Run Somi's calendar connect command, then try again."
     except CalendarUnavailable:
-        return "I couldn't check your calendar. Check your connection and calendar sign-in."
+        return "I couldn't check your calendar. Check your connection and try again."
     if len(windows) == 1:
         focus.day = windows[0].start.astimezone(zone).date()
     if query.kind in ("slot", "free", "after", "same_day"):

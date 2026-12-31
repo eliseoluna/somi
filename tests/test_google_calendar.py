@@ -124,6 +124,12 @@ class GoogleTests(unittest.TestCase):
         self.assertNotIn("private", str(error.exception))
         self.save.assert_not_called()
 
+    def test_missing_grant_stops_before_network_requests(self):
+        self.read.return_value = None
+        with self.assertRaises(google.Reconnect):
+            CalendarManager(google.GoogleCalendar()).schedule(WINDOW)
+        self.assertEqual(self.requests, [])
+
     def test_unexpected_scope_rejected(self):
         self.token["scope"] = "full-access"
         with self.assertRaises(SystemExit):

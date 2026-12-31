@@ -13,6 +13,10 @@ class CalendarUnavailable(Exception):
         super().__init__("Calendar data is unavailable.")
 
 
+class CalendarReconnect(CalendarUnavailable):
+    """Calendar access requires fresh user authorization."""
+
+
 class CalendarProvider(Protocol):
     def events(self, window: TimeRange) -> Iterable[Event]:
         """Return every occurrence overlapping the window, including carry-ins.

@@ -12,6 +12,7 @@ from somi import credentials
 from . import oauth
 from .google_mapping import parse_event
 from .models import Event, TimeRange
+from .provider import CalendarReconnect as Reconnect
 from .provider import CalendarUnavailable
 
 TARGET = "Somi/GoogleCalendar/primary"
@@ -19,10 +20,6 @@ TOKEN = "https://oauth2.googleapis.com/token"
 REVOKE = "https://oauth2.googleapis.com/revoke"
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 FIELDS = "timeZone,nextPageToken,items(id,summary,start,end,recurringEventId,status,transparency)"
-
-
-class Reconnect(CalendarUnavailable):
-    """The stored authorization can no longer be used."""
 
 
 def _required(data, key):
@@ -114,6 +111,8 @@ class GoogleCalendar:
                         raise CalendarUnavailable()
                     seen.add(token)
                     params["pageToken"] = token
+        except Reconnect:
+            raise Reconnect() from None
         except Exception:
             raise CalendarUnavailable() from None
 

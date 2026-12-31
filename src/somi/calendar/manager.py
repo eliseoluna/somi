@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from .availability import busy_ranges, free_ranges
 from .models import Event, TimeRange
-from .provider import CalendarProvider, CalendarUnavailable
+from .provider import CalendarProvider, CalendarReconnect, CalendarUnavailable
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,8 @@ def _read(provider: CalendarProvider, window: TimeRange) -> list[Event]:
                 raise CalendarUnavailable()
             if seen.setdefault(event.occurrence_id, event) != event:
                 raise CalendarUnavailable()
+    except CalendarReconnect:
+        raise CalendarReconnect() from None
     except Exception:
         # Adapter errors may contain private URLs, titles or account details.
         raise CalendarUnavailable() from None
