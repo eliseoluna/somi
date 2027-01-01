@@ -399,10 +399,12 @@ in milliseconds without the transcript or reply.
 
 | Field | Measurement |
 | --- | --- |
+| `capture_ms` | Start of recording to end of capture, including speech onset and trailing silence. Omitted for audio already captured during an interruption. |
 | `transcription_ms` | Local Whisper transcription |
-| `first_token_ms` | Start of stream reading to the first nonempty text chunk |
+| `first_token_ms` | Start of response reading to the first nonempty text chunk, including any provider or tool work before that chunk |
 | `first_synthesis_ms` | First call to the speech engine, including any model loading |
 | `first_audio_ms` | End of capture to the first synthesized WAV, before device playback |
+| `playback_dispatch_ms` | End of capture to the first call to playback, before the OS and device start output |
 | `elapsed_ms` | Start of the turn through playback, including initial recording for ordinary turns |
 
 

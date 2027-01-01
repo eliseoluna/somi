@@ -120,6 +120,7 @@ def speak(chunks, tts, play, listen, timings, captured):
                 raise item
             if not spoke:
                 dev.show("First audio ready", f"{timings['first_audio_ms']} ms after capture")
+                timings["playback_dispatch_ms"] = round((perf_counter() - captured) * 1000)
             if listen is None:
                 play(*item)
             else:

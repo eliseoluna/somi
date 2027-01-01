@@ -115,7 +115,11 @@ class TurnTests(unittest.TestCase):
         replacement = np.zeros(512)
         self.stream_chat.side_effect = [nullcontext(["One. Two."]), nullcontext(["Three."])]
         self.play.side_effect = [main.Interrupted(replacement), None]
-        main.run_turn(self.tts)
+        with self.assertLogs(main.logger, "INFO") as logs:
+            self.assertTrue(main.run_turn(self.tts))
+        event = json.loads(main.EventFormatter().format(logs.records[-1]))
+        self.assertEqual(event["event"], "turn_complete")
+        self.assertNotIn("capture_ms", event)
         self.record_until_silence.assert_called_once()
         self.assertIs(self.transcribe.call_args.args[0], replacement)
         self.assertEqual(self.play.call_count, 2)
@@ -256,10 +260,12 @@ class TurnTests(unittest.TestCase):
         with self.assertLogs(main.logger, "INFO") as logs:
             self.assertTrue(main.run_turn(self.tts))
         event = json.loads(main.EventFormatter().format(logs.records[-1]))
-        for name in ("transcription_ms", "first_token_ms", "first_synthesis_ms",
-                     "first_audio_ms", "elapsed_ms"):
+        for name in ("capture_ms", "transcription_ms", "first_token_ms", "first_synthesis_ms",
+                     "first_audio_ms", "playback_dispatch_ms", "elapsed_ms"):
             self.assertGreaterEqual(event[name], 0)
-        self.assertGreaterEqual(event["elapsed_ms"], event["first_audio_ms"])
+        self.assertGreaterEqual(event["elapsed_ms"], event["capture_ms"])
+        self.assertGreaterEqual(event["elapsed_ms"], event["playback_dispatch_ms"])
+        self.assertGreaterEqual(event["playback_dispatch_ms"], event["first_audio_ms"])
         self.assertGreaterEqual(event["first_audio_ms"], event["transcription_ms"])
         self.assertNotIn("sensitive", str(event))
         self.assertNotIn("hello", str(event))

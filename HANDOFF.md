@@ -20,14 +20,41 @@ read-only access, and a spoken calendar query succeeded afterward.
 The EarPods test used a single timed appointment in memory to verify the event
 end time, weather then, free time afterward and clearing context between
 conversations. The test started conversations manually after the normal
-wake word did not trigger. Recheck wake activation before running 3.3.6D
-measurements that include the wake path.
+wake word did not trigger.
+
+## Phase 3.3.6D
+
+Measured two live rounds on Windows with EarPods, local CPU Whisper small
+with int8, and local Kokoro. Each round used a clock question, a read-only
+Google Calendar request for a free hour tomorrow, an hourly weather
+follow-up for that opening, and a one-sentence DeepSeek question about
+leaves changing color. The first clock turn includes cold model loads.
+The first weather turn made two Open-Meteo requests and the repeat used
+the in-memory forecast. Each row is one successful sample. The first
+DeepSeek prompt took a second attempt to reach the provider.
+
+| Turn | Capture (ms) | Whisper (ms) | First text (ms) | First Kokoro synthesis (ms) | Capture end to playback dispatch (ms) | VAD end to playback dispatch (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clock, cold | 3,698 | 2,649 | 0 | 3,440 | 6,216 | 7,548 |
+| Clock, repeat | 3,040 | 1,202 | 0 | 680 | 2,041 | 3,376 |
+| Calendar, first | 4,163 | 1,339 | 586 | 1,871 | 3,954 | 5,294 |
+| Calendar, repeat | 4,216 | 1,312 | 499 | 1,760 | 3,739 | 5,064 |
+| Weather, uncached | 2,910 | 1,260 | 952 | 1,921 | 4,283 | 5,613 |
+| Weather, cached | 3,138 | 1,417 | 1 | 1,701 | 3,249 | 4,579 |
+| DeepSeek, first | 5,831 | 1,246 | 1,609 | 1,902 | 5,197 | 6,532 |
+| DeepSeek, repeat | 6,257 | 1,491 | 713 | 2,031 | 4,641 | 6,059 |
+
+Capture includes the wait for speech onset, the spoken prompt and the
+silence tail. The tail from the last voiced frame detected by Silero to
+capture end took 1,325–1,418 ms. First text includes any provider work from
+the start of response reading. Playback dispatch measures the call to the
+player. Actual device output onset and wake detection latency were outside
+this manual-start run. Capture and dispatch timings are now included in the
+normal text-free event log.
 
 ## Next session
 
-1. Continue **3.3.6D** with capture, Whisper, provider and Kokoro latency
-   measurements.
-2. Begin **3.4A** with the shared desktop lifecycle. The tray and PySide6/QML
+1. Begin **3.4A** with the shared desktop lifecycle. The tray and PySide6/QML
    window follow it.
 
 The baseline is **346 desktop tests and 5 server tests**. See

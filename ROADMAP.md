@@ -94,7 +94,7 @@ Keep live device and wake validation tracked separately under Phase 2.5.
   Test follow-ups, ambiguity, topic changes and interruptions offline.
 - [x] 3.3.6C. Validate multi-tool permissions and failure recovery, including
   expired Google credentials and live follow-ups on EarPods.
-- [ ] 3.3.6D. Measure capture, transcription, provider and speech latency.
+- [x] 3.3.6D. Measure capture, transcription, provider and speech latency.
 
 ### Desktop application
 

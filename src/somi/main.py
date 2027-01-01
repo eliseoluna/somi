@@ -37,8 +37,8 @@ class EventFormatter(logging.Formatter):
             "level": record.levelname,
             "event": record.getMessage(),
         }
-        for key in ("stage", "error", "status", "elapsed_ms", "transcription_ms",
-                    "first_token_ms", "first_synthesis_ms", "first_audio_ms"):
+        for key in ("stage", "error", "status", "elapsed_ms", "capture_ms", "transcription_ms",
+                    "first_token_ms", "first_synthesis_ms", "first_audio_ms", "playback_dispatch_ms"):
             value = getattr(record, key, None)
             if value is not None:
                 event[key] = value
@@ -83,6 +83,7 @@ def _failed(stage, error):
 
 
 def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
+    measure_capture = audio is None or start is not None
     if start is None:
         start = perf_counter()
     stage = "capture"
@@ -94,11 +95,14 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
             return False
         stage = "transcription"
         captured = perf_counter()
+        timings = {}
+        if measure_capture:
+            timings["capture_ms"] = round((captured - start) * 1000)
         try:
             text = transcribe(audio).strip()
         except (RuntimeError, ValueError, OSError) as exc:
             return _failed(stage, exc)
-        timings = {"transcription_ms": round((perf_counter() - captured) * 1000)}
+        timings["transcription_ms"] = round((perf_counter() - captured) * 1000)
         if not text:
             logger.info("empty_transcript")
             return False
