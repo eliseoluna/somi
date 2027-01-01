@@ -1,5 +1,11 @@
 """Coordinate the wake, capture, conversation and playback stages."""
 
+if __name__ == "__main__":
+    from somi.launch import main as launch
+
+    launch()
+    raise SystemExit
+
 import json
 from contextlib import nullcontext
 import logging
@@ -16,6 +22,7 @@ from somi import dev, settings
 from somi.calendar.voice import VoiceCalendar
 from somi.capture import microphone, record_until_silence
 from somi.devices import configure_input, recover_input
+from somi.lifecycle import SpeechMuted, TurnCancelled
 from somi.llm import ChatError, reset_weather, stream_chat, weather_context
 from somi.play import Interrupted, monitor_response, play
 from somi.pipeline import PipelineError, speak
@@ -50,21 +57,33 @@ def is_stop_command(text: str) -> bool:
     return words in {"stop", "never mind", "nevermind", "go to sleep"}
 
 
-def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False, reminders=None, calendar=None) -> bool:
+def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *,
+             first=False, reminders=None, calendar=None, control=None) -> bool:
     calendar = calendar or VoiceCalendar()
     audio = None
     start = None
+    if control:
+        control.check()
     if first:
+        def check_due():
+            control.check()
+            if reminders and not control.muted:
+                reminders.check()
+
+        due = check_due if control else reminders.check if reminders else None
+        options = {"check": control.check} if control else {}
         with microphone(blocksize=WAKE_FRAME) as stream:
-            recent = listen_for_wake_word(stream=stream, check_due=reminders.check if reminders else None)
+            recent = listen_for_wake_word(stream=stream, check_due=due, **options)
             start = perf_counter()
+            if control:
+                control.phase("listening")
             logger.info("recording")
             audio = record_until_silence(
-                stream=stream, preroll=recent, start_timeout_sec=start_timeout_sec
+                stream=stream, preroll=recent, start_timeout_sec=start_timeout_sec, **options
             )
     while True:
         try:
-            return _respond(tts, audio, start_timeout_sec, start, reminders, calendar)
+            return _respond(tts, audio, start_timeout_sec, start, reminders, calendar, control)
         except Interrupted as interruption:
             dev.show("Turn", "interrupted")
             logger.info("interrupted")
@@ -72,7 +91,9 @@ def run_turn(tts: TTSEngine, start_timeout_sec=4.0, *, first=False, reminders=No
             start = None
 
 
-def _failed(stage, error):
+def _failed(stage, error, control=None):
+    if control:
+        control.phase("error")
     dev.show("Failure", f"{stage} ({type(error).__name__})")
     logger.warning("turn_failed", extra={
         "stage": stage,
@@ -82,27 +103,35 @@ def _failed(stage, error):
     return False
 
 
-def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
+def _respond(tts, audio, start_timeout_sec, start, reminders, calendar, control):
     measure_capture = audio is None or start is not None
     if start is None:
         start = perf_counter()
     stage = "capture"
     try:
         if audio is None:
-            audio = record_until_silence(start_timeout_sec=start_timeout_sec)
+            options = {"check": control.check} if control else {}
+            if control:
+                control.phase("listening")
+            audio = record_until_silence(start_timeout_sec=start_timeout_sec, **options)
         if not audio.size:
             logger.info("no_speech")
             return False
         stage = "transcription"
         captured = perf_counter()
+        if control:
+            control.check()
+            control.phase("thinking")
         timings = {}
         if measure_capture:
             timings["capture_ms"] = round((captured - start) * 1000)
         try:
             text = transcribe(audio).strip()
         except (RuntimeError, ValueError, OSError) as exc:
-            return _failed(stage, exc)
+            return _failed(stage, exc, control)
         timings["transcription_ms"] = round((perf_counter() - captured) * 1000)
+        if control:
+            control.check()
         if not text:
             logger.info("empty_transcript")
             return False
@@ -128,10 +157,14 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
                 dev.show("Route", "local schedule")
             response = nullcontext([reply]) if reply else stream_chat(text)
         spoke = False
+        options = {"check": control.check} if control else {}
         try:
-            with response as chunks, monitor_response() as listen:
+            with response as chunks, monitor_response(**options) as listen:
                 stage = "playback"
-                spoke = speak(chunks, tts, play, listen, timings, captured)
+                output = _controlled_play(control) if control else play
+                spoke = speak(chunks, tts, output, listen, timings, captured, **options)
+                if control:
+                    control.check()
         finally:
             if reminders and not spoke:
                 reminders.commands.pending = None
@@ -148,48 +181,69 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar):
             calendar.focus = turn.result
     except PipelineError as failure:
         # Leave the chat context before handling failures so history rolls back.
-        return _failed(failure.stage, failure.error)
+        return _failed(failure.stage, failure.error, control)
     except (OpenAIError, ChatError, httpx.HTTPError, json.JSONDecodeError, sf.SoundFileError) as exc:
-        return _failed(stage, exc)
+        return _failed(stage, exc, control)
     timings["elapsed_ms"] = round((perf_counter() - start) * 1000)
     logger.info("turn_complete", extra=timings)
     return True
 
 
-def _deliver(tts, reminders):
+def _controlled_play(control, *, alert=False):
+    def output(wav, rate, listen=None):
+        try:
+            control.check_output()
+            control.phase("speaking")
+            play(wav, rate, listen=listen, check=control.check_output)
+        except SpeechMuted:
+            if alert:
+                raise
+            control.phase("thinking")
+    return output
+
+
+def _deliver(tts, reminders, control=None):
+    if control and control.muted:
+        return
+
     def announce(message):
         dev.show("Alert", message)
         try:
-            return speak([message], tts, play, None, {}, perf_counter())
+            output = _controlled_play(control, alert=True) if control else play
+            options = {"check": control.check_output} if control else {}
+            return speak([message], tts, output, None, {}, perf_counter(), **options)
+        except SpeechMuted:
+            return False
         except PipelineError as exc:
-            return _failed("announcement", exc.error)
+            return _failed("announcement", exc.error, control)
         except (RuntimeError, OSError, ValueError, sf.SoundFileError) as exc:
-            return _failed("announcement", exc)
+            return _failed("announcement", exc, control)
 
     try:
         reminders.pending_audio(announce)
     except (OSError, sqlite3.Error) as exc:
-        _failed("schedule", exc)
+        _failed("schedule", exc, control)
 
 
-def conversation(tts, follow_up_sec, *, wait_for_wake=False, reminders=None):
+def conversation(tts, follow_up_sec, *, wait_for_wake=False, reminders=None, control=None):
     reset_weather()
     if reminders:
         reminders.commands.last_kind = None
     calendar = VoiceCalendar()
-    completed = run_turn(tts, first=wait_for_wake, reminders=reminders, calendar=calendar)
+    completed = run_turn(tts, first=wait_for_wake, reminders=reminders, calendar=calendar, control=control)
     while completed and follow_up_sec:
         timeout = follow_up_sec
         if reminders:
-            _deliver(tts, reminders)
-            timeout = min(timeout, reminders.next_due - reminders.clock())
-            if timeout <= 0:
-                break
+            _deliver(tts, reminders, control)
+            if not control or not control.muted:
+                timeout = min(timeout, reminders.next_due - reminders.clock())
+                if timeout <= 0:
+                    break
         logger.info("listening_for_follow_up")
-        completed = run_turn(tts, timeout, reminders=reminders, calendar=calendar)
+        completed = run_turn(tts, timeout, reminders=reminders, calendar=calendar, control=control)
 
 
-def main() -> None:
+def main(control=None) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(EventFormatter())
     logger.handlers = [handler]
@@ -202,25 +256,49 @@ def main() -> None:
     reminders = None
     if settings.get("tools", "mode") in ("auto", "local", "enabled"):
         reminders = Reminders(settings.config_dir() / "reminders.sqlite3")
+    def recovery_wait(seconds):
+        control.wait(seconds)
+        control.check()
+
+    configured = recovering = False
     try:
-        try:
-            configure_input()
-        except sd.PortAudioError:
-            recover_input(logger)
         while True:
             try:
+                if control and not control.begin():
+                    if reminders:
+                        _deliver(tts, reminders, control)
+                    control.wait(.25)
+                    continue
+                if recovering:
+                    options = {"wait": recovery_wait} if control else {}
+                    recover_input(logger, **options)
+                    configured, recovering = True, False
+                if not configured:
+                    configure_input()
+                    configured = True
                 if reminders:
-                    _deliver(tts, reminders)
+                    _deliver(tts, reminders, control)
+                if control:
+                    control.check()
+                    control.phase("waiting")
                 logger.info("listening_for_wake_word")
-                conversation(tts, follow_up, wait_for_wake=True, reminders=reminders)
+                conversation(tts, follow_up, wait_for_wake=True, reminders=reminders, control=control)
             except AlertDue:
                 continue
+            except TurnCancelled:
+                if control.stopping:
+                    break
+                if reminders:
+                    reminders.commands.pending = None
+                    reminders.commands.last_kind = None
             except sd.PortAudioError:
                 # Unwind all input/output contexts before refreshing devices.
-                recover_input(logger)
+                recovering = True
+                if control:
+                    control.phase("error")
     except KeyboardInterrupt:
+        pass
+    finally:
+        if control:
+            control.stop()
         logger.info("stopped")
-
-
-if __name__ == "__main__":
-    main()

@@ -52,11 +52,25 @@ player. Actual device output onset and wake detection latency were outside
 this manual-start run. Capture and dispatch timings are now included in the
 normal text-free event log.
 
+## Phase 3.4A
+
+The Windows terminal launcher owns one headless core per user session.
+The local named pipe provides state snapshots and recent events for the
+next desktop controller. The terminal can attach, pause, resume, mute,
+unmute, watch and quit. Linux keeps its terminal entry point.
+
+Two simultaneous Windows launches were verified with the EarPods mic
+and a temporary reminder database. The first core opened audio and the
+second attached. Pause and resume, independent mute, clean quit,
+preservation of a pending reminder, and watcher reconnection after
+restart all passed. Offline checks cover cancellation while a provider
+reply is pending and muting during playback.
+
 ## Next session
 
-1. Begin **3.4A** with the shared desktop lifecycle. The tray and PySide6/QML
-   window follow it.
+Begin **3.4B** with the Windows tray. Connect the PySide6 controller to the
+existing core state and commands, then measure startup and idle memory.
 
-The baseline is **346 desktop tests and 5 server tests**. See
+The baseline is **356 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.

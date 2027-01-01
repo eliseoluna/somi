@@ -288,6 +288,18 @@ speaking, paused and error states consistently across views. Send only the
 data needed by each view. Keep credentials out of QML, events and logs.
 Response popups and developer transcripts require explicit opt-in.
 
+The Windows core reserves a named pipe for its user and session before voice
+startup. The pipe accepts local clients from the owning account and carries
+bounded JSON requests. The same reservation prevents a second launch from
+opening a microphone or creating a reminder scheduler. A repeat launch
+sends an activation request to the existing core.
+
+The control protocol returns a snapshot with a core instance ID and a
+revision. Clients can read recent state events after a revision and receive
+a fresh snapshot if the core restarts or the cursor expires. A pause
+request appears immediately in the snapshot. The paused phase is published
+after the foreground has released its input stream.
+
 ### Lifecycle and controls
 
 - Opening a window or reconnecting the desktop must reuse the running core.

@@ -23,11 +23,11 @@ def configure_input():
     print("Microphone:", sd.query_devices(kind="input")["name"])
 
 
-def recover_input(logger):
+def recover_input(logger, *, wait=None):
     """Refresh PortAudio's device snapshot only after all streams have closed."""
     logger.warning("waiting_for_microphone")
     while True:
-        time.sleep(2)
+        (wait or time.sleep)(2)
         try:
             # sounddevice caches devices until PortAudio is reinitialized.
             # A failed initialization leaves the reference count at zero.
@@ -41,10 +41,12 @@ def recover_input(logger):
         return
 
 
-def read_input(stream, frames):
+def read_input(stream, frames, *, check=None):
     """Detect a stalled device before entering an unbounded blocking read."""
     deadline = time.monotonic() + 2
     while stream.read_available < frames:
+        if check:
+            check()
         if not stream.active or time.monotonic() >= deadline:
             raise sd.PortAudioError("Input stopped delivering samples")
         time.sleep(.01)

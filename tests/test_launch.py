@@ -81,6 +81,9 @@ class MicrophoneTests(unittest.TestCase):
 
 
 class EntryPointTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(launch, "WINDOWS", False))
+
     def test_personality_from_config_and_environment(self):
         from somi import llm
 

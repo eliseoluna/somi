@@ -12,6 +12,7 @@ from somi.archive import Archive
 
 class HistorySessionTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(launch, "WINDOWS", False))
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(launch.settings, "config_dir", return_value=root))
         self.days = "0"

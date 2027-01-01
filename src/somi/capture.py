@@ -38,8 +38,9 @@ def microphone(blocksize=FRAME):
     )
 
 
-def read_frame(stream):
-    data, _ = read_input(stream, FRAME)
+def read_frame(stream, *, check=None):
+    options = {"check": check} if check else {}
+    data, _ = read_input(stream, FRAME, **options)
     return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
 
 
@@ -64,16 +65,19 @@ class Utterance:
             if self.voiced >= self.onset_frames:
                 self.frames.extend(self.preroll)
 
-    def finish(self, stream, silence_sec=1.3, max_sec=20.0):
+    def finish(self, stream, silence_sec=1.3, max_sec=20.0, *, check=None):
         limit = ceil(silence_sec * SAMPLE_RATE / FRAME)
         cap = int(max_sec * SAMPLE_RATE)
+        options = {"check": check} if check else {}
         while self.silent < limit and len(self.frames) * FRAME < cap:
-            self.feed(read_frame(stream))
+            if check:
+                check()
+            self.feed(read_frame(stream, **options))
         return np.concatenate(self.frames)[:cap]
 
 
 def record_until_silence(silence_sec=1.3, max_sec=20.0, start_timeout_sec=4.0,
-                         *, stream=None, preroll=None) -> np.ndarray:
+                         *, stream=None, preroll=None, check=None) -> np.ndarray:
     """Allow an onset at the deadline to finish confirmation."""
     if min(silence_sec, max_sec, start_timeout_sec) <= 0:
         raise ValueError("Recording timeouts must be positive.")
@@ -85,12 +89,15 @@ def record_until_silence(silence_sec=1.3, max_sec=20.0, start_timeout_sec=4.0,
         speech.preroll.extend(tail.reshape(-1, FRAME))
     end = min(ceil(max_sec * SAMPLE_RATE / FRAME), start_limit + speech.onset_frames - 1)
     source = microphone() if stream is None else nullcontext(stream)
+    options = {"check": check} if check else {}
     with source as stream:
         for count in range(1, end + 1):
-            speech.feed(read_frame(stream))
+            if check:
+                check()
+            speech.feed(read_frame(stream, **options))
             if speech.frames:
                 remaining = max_sec - max(0, count - len(speech.frames)) * FRAME / SAMPLE_RATE
-                return speech.finish(stream, silence_sec, remaining)
+                return speech.finish(stream, silence_sec, remaining, check=check)
             if count >= start_limit and not speech.voiced:
                 break
     return np.empty(0, dtype=np.float32)

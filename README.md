@@ -10,6 +10,23 @@ Somi listens for “Hey Somi”, transcribes speech with Whisper, requests a rep
 
 With the default Windows setup, audio processing stays local. DeepSeek receives the transcript and up to five previous exchanges. API usage may incur charges. Conversation history is held in memory until the process exits. Console events omit conversation text.
 
+### Control a running instance
+
+Windows runs one core per user session. A second launch attaches to the
+running core. To apply startup options such as `--dev`, quit and relaunch.
+From another PowerShell window in the repository, use these commands.
+
+| Command | Action |
+| --- | --- |
+| `.\Run-Somi.cmd --core status` | Read the current core state |
+| `.\Run-Somi.cmd --core watch` | Follow state changes and reconnect after a restart. Press Ctrl+C to stop watching. |
+| `.\Run-Somi.cmd --core pause` or `--core resume` | Release or reopen the microphone |
+| `.\Run-Somi.cmd --core mute` or `--core unmute` | Control spoken output independently of listening |
+| `.\Run-Somi.cmd --core quit` | Stop the core and keep pending reminders |
+
+Reminders can still speak while listening is paused. Muting leaves due
+reminders queued for delivery once speech is enabled again.
+
 ### Configuration and upgrades
 
 Windows setup creates a DeepSeek config. Linux setup and the built-in local

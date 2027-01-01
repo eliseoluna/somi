@@ -12,6 +12,7 @@ from somi.tools.weather import Client, Place, Weather
 
 class DeveloperTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(launch, "WINDOWS", False))
         self.output = self.enterContext(redirect_stdout(StringIO()))
         self.enterContext(patch.object(settings, "get", side_effect=lambda s, k: str(settings.DEFAULTS[s][k])))
         self.enterContext(patch.object(main, "monitor_response", return_value=nullcontext(None)))

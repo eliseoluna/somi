@@ -34,8 +34,10 @@ def spoken_sentences(chunks):
     yield from map(normalize_sentence, split_sentences(pending))
 
 
-def speak(chunks, tts, play, listen, timings, captured):
+def speak(chunks, tts, play, listen, timings, captured, *, check=None):
     """Read ahead while synthesizing and playing. Drop queued work on exit."""
+    if check:
+        check()
     cancelled = Event()
     sentences = Queue(maxsize=2)
     audio = Queue(maxsize=1)
@@ -108,6 +110,8 @@ def speak(chunks, tts, play, listen, timings, captured):
     spoke = False
     try:
         while True:
+            if check:
+                check()
             try:
                 item = audio.get(timeout=.05 if listen is None else 0)
             except Empty:

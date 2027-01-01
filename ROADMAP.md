@@ -102,7 +102,7 @@ Follow the [unified desktop architecture](DESIGN.md#unified-desktop-architecture
 Build the shared lifecycle and tray before the optional routing experiment.
 Every feature uses the same Somi core and one tray icon.
 
-- [ ] 3.4A. Separate the headless core from desktop startup. Add single-instance
+- [x] 3.4A. Separate the headless core from desktop startup. Add single-instance
   handling, local commands, state events, reconnection and orderly shutdown.
   Verify a second launch cannot duplicate microphone capture or reminders.
 - [ ] 3.4B. Build the Windows tray with PySide6. Show status, open Somi,

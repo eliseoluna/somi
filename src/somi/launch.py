@@ -2,14 +2,17 @@
 
 import argparse
 from getpass import getpass
+import json
 import os
 import sqlite3
 import sys
 import tomllib
+from time import sleep
 
 from somi import credentials, dev, settings
 from somi.archive import Archive
 from somi.facts import select_facts
+from somi.lifecycle import COMMANDS, Lifecycle
 from somi.preferences import style_prompt
 from somi.tools.weather import Weather
 
@@ -53,6 +56,95 @@ def load_facts(keys: list[str]) -> dict[str, str]:
         raise SystemExit("Check facts.toml and select up to three distinct, valid facts.") from None
 
 
+def watch_core(request, connection_errors):
+    state = None
+    connected = None
+    try:
+        while True:
+            try:
+                if state is None:
+                    reply = request({"op": "status"}, timeout=.25)
+                    states = [reply["state"]]
+                else:
+                    reply = request({"op": "events", "instance": state["instance"],
+                                     "after": state["revision"]}, timeout=.25)
+                    states = [reply["state"]] if reply["reset"] else reply["events"]
+                for event in states:
+                    print(json.dumps({"connected": True, "state": event}), flush=True)
+                state = reply["state"]
+                connected = True
+            except connection_errors:
+                if connected is not False:
+                    print(json.dumps({"connected": False}), flush=True)
+                state = None
+                connected = False
+            sleep(.25)
+    except KeyboardInterrupt:
+        return
+
+
+def start_windows(args, parser, path):
+    from pywintypes import error
+    from somi.windows_ipc import InstanceActive, PipeServer, request
+
+    connection_errors = (OSError, error, ValueError)
+    if args.core == "watch":
+        watch_core(request, connection_errors)
+        return
+    try:
+        if args.core:
+            print(json.dumps(request({"op": args.core})))
+            return
+        control = Lifecycle()
+        try:
+            server = PipeServer(control.request)
+        except InstanceActive:
+            state = request({"op": "activate"})["state"]
+            if state["phase"] == "stopping":
+                raise SystemExit("Somi is stopping. Try launching it again after it exits.")
+            print("Somi is already running.")
+            if args.dev or args.recall_history or args.fact:
+                print("Restart Somi to apply launch options.")
+            return
+    except connection_errors:
+        raise SystemExit("Could not connect to the local Somi core.") from None
+    with server:
+        run_core(args, parser, path, control=control)
+
+
+def run_core(args, parser, path, *, control=None):
+    try:
+        archive = Archive(path, int(settings.get("history", "retention_days")))
+    except ValueError:
+        parser.error("history.retention_days must be an integer from 0 to 365.")
+    if args.recall_history and not archive.days:
+        parser.error("Enable history.retention_days before recalling saved history.")
+    try:
+        style = style_prompt(*(settings.get("personality", key)
+                               for key in ("tone", "length", "units")))
+    except ValueError as exc:
+        parser.error(str(exc))
+    facts = load_facts(args.fact)
+    try:
+        weather = Weather.configured()
+    except ValueError:
+        parser.error("Check weather.enabled, city, region, country and cache_minutes (1 to 60).")
+    configure_key()
+    if control and control.stopping:
+        return
+
+    from somi.llm import history_session
+    from somi.main import main as listen
+
+    with dev.session(args.dev), history_session(archive, args.recall_history, style=style, facts=facts, weather=weather):
+        dev.show("Weather", "disabled" if not weather else
+                 "enabled, home configured" if weather.home else "enabled, no home configured")
+        if control:
+            listen(control=control)
+        else:
+            listen()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dev", action="store_true",
@@ -60,6 +152,8 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--calendar", choices=("connect", "status", "disconnect"),
                        help="Manage read-only Google Calendar access on Windows and exit")
+    group.add_argument("--core", choices=COMMANDS,
+                       help="Send a local command to the running Windows core")
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
     group.add_argument("--clear-history", action="store_true", help="Delete saved conversations and exit")
@@ -68,7 +162,7 @@ def main() -> None:
     parser.add_argument("--fact", action="append", default=[], metavar="KEY",
                         help="Share a facts.toml entry with the provider this session (up to three)")
     args = parser.parse_args()
-    if args.fact and (args.set_key or args.forget_key or args.clear_history or args.calendar):
+    if args.fact and (args.set_key or args.forget_key or args.clear_history or args.calendar or args.core):
         parser.error("--fact can only be used when starting a conversation.")
     try:
         if args.calendar:
@@ -94,32 +188,14 @@ def main() -> None:
                 raise SystemExit("Could not clear saved history.") from None
             print("Saved conversation history cleared.")
             return
-        try:
-            archive = Archive(path, int(settings.get("history", "retention_days")))
-        except ValueError:
-            parser.error("history.retention_days must be an integer from 0 to 365.")
-        if args.recall_history and not archive.days:
-            parser.error("Enable history.retention_days before recalling saved history.")
-        try:
-            style = style_prompt(*(settings.get("personality", key)
-                                   for key in ("tone", "length", "units")))
-        except ValueError as exc:
-            parser.error(str(exc))
-        facts = load_facts(args.fact)
-        try:
-            weather = Weather.configured()
-        except ValueError:
-            parser.error("Check weather.enabled, city, region, country and cache_minutes (1 to 60).")
-        configure_key()
+        if WINDOWS:
+            start_windows(args, parser, path)
+        elif args.core:
+            parser.error("--core requires Windows.")
+        else:
+            run_core(args, parser, path)
     except credentials.StorageError as exc:
         raise SystemExit(f"Windows credential operation failed ({exc.args[0]}).") from None
-    from somi.llm import history_session
-    from somi.main import main as listen
-
-    with dev.session(args.dev), history_session(archive, args.recall_history, style=style, facts=facts, weather=weather):
-        dev.show("Weather", "disabled" if not weather else
-                 "enabled, home configured" if weather.home else "enabled, no home configured")
-        listen()
 
 
 if __name__ == "__main__":

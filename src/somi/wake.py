@@ -26,7 +26,7 @@ def _get_model(wake_word: str) -> Model:
 def listen_for_wake_word(
         wake_word: str | None = None,
         threshold: float = THRESHOLD,
-        *, stream=None, check_due=None,
+        *, stream=None, check_due=None, check=None,
 ) -> np.ndarray:
     """
     Return at most 160 ms of recent PCM for the first utterance.
@@ -48,11 +48,12 @@ def listen_for_wake_word(
         channels=1, samplerate=16000, dtype="int16", blocksize=FRAME,
     )
     recent = deque(maxlen=2)
+    options = {"check": check} if check else {}
     with source as mic:
         while True:
             if check_due is not None:
                 check_due()
-            data, overflow = read_input(mic, FRAME)
+            data, overflow = read_input(mic, FRAME, **options)
             if overflow:
                 recent.clear()
                 model.reset()
