@@ -8,6 +8,7 @@ ApplicationWindow {
     objectName: "mainWindow"
     required property var desktop
     required property var preferences
+    required property var activity
     required property int homeSize
 
     width: homeSize
@@ -26,30 +27,41 @@ ApplicationWindow {
     readonly property color ink: "#252947"
     readonly property color secondaryInk: "#424e73"
     property bool closeBlocked: false
-    property bool settingsOpen: false
-    property bool settingsExpanded: false
+    property string page: "home"
+    readonly property bool compact: page === "home"
+    property bool expanded: false
     property bool changingPage: false
-    property bool nextSettingsPage: false
+    property string nextPage: "home"
 
-    function openPage(showSettings) {
-        if (changingPage || showSettings === settingsOpen)
+    function openPage(target) {
+        if (changingPage || target === page)
             return
         if (!visible) {
-            settlePage(showSettings)
+            settlePage(target)
             return
         }
-        nextSettingsPage = showSettings
+        nextPage = target
         changingPage = true
         fadePage.start()
     }
 
-    function settlePage(showSettings) {
+    function settlePage(target) {
         fadePage.stop()
+        page = target
         changingPage = false
-        settingsOpen = showSettings
         pageLayer.opacity = 1
-        desktop.resizeForPage(showSettings, settingsExpanded, false)
+        desktop.resizeForPage(!compact, expanded, false)
     }
+
+    function syncActivity() {
+        if (activity)
+            activity.setVisible(page === "activity" && visible && visibility !== Window.Minimized
+                                && (!changingPage || nextPage === "activity"))
+    }
+
+    onPageChanged: syncActivity()
+    onChangingPageChanged: syncActivity()
+    onVisibilityChanged: syncActivity()
 
     palette.text: ink
     palette.buttonText: ink
@@ -62,12 +74,12 @@ ApplicationWindow {
         if (!desktop.trayAvailable()) {
             event.accepted = false
             closeBlocked = true
-            if (changingPage || settingsOpen)
-                settlePage(false)
+            if (changingPage || !compact)
+                settlePage("home")
         } else {
             closeBlocked = false
             if (changingPage)
-                settlePage(nextSettingsPage)
+                settlePage(nextPage)
         }
     }
 
@@ -78,8 +90,8 @@ ApplicationWindow {
         to: 0
         duration: 65
         onFinished: {
-            window.settingsOpen = window.nextSettingsPage
-            desktop.resizeForPage(window.settingsOpen, window.settingsExpanded, true)
+            window.page = window.nextPage
+            desktop.resizeForPage(!window.compact, window.expanded, true)
         }
     }
 
@@ -91,7 +103,7 @@ ApplicationWindow {
             pageLayer.opacity = Math.max(0, (progress - 0.48) / 0.52)
             if (progress === 1) {
                 window.changingPage = false
-                const tab = window.settingsOpen ? settingsTab : homeTab
+                const tab = window.compact ? homeTab : window.page === "activity" ? activityTab : settingsTab
                 tab.forceActiveFocus(Qt.TabFocusReason)
             }
         }
@@ -205,7 +217,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Escape"
-        enabled: !window.settingsOpen
+        enabled: window.compact
         onActivated: window.close()
     }
 
@@ -215,13 +227,13 @@ ApplicationWindow {
         enabled: !window.changingPage
 
         MouseArea {
-            visible: !window.settingsOpen
+            visible: window.compact
             anchors.fill: parent
             onPressed: window.startSystemMove()
         }
 
         MouseArea {
-            visible: window.settingsOpen
+            visible: !window.compact
             anchors.left: parent.left
             anchors.right: parent.right
             height: parent.height * 0.23
@@ -230,7 +242,7 @@ ApplicationWindow {
 
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: window.settingsOpen ? Math.max(52, parent.height * 0.078) : 57
+            y: window.compact ? 57 : Math.max(52, parent.height * 0.078)
             text: "Somi"
             color: window.ink
             font.pixelSize: 34
@@ -241,33 +253,49 @@ ApplicationWindow {
         ChromeButton {
             id: homeTab
             objectName: "homeTab"
-            x: window.settingsOpen ? parent.width / 2 - width - 5 : 59
-            y: window.settingsOpen ? Math.max(94, parent.height * 0.145) : 81
+            x: window.compact ? 59 : activityTab.x - width - 8
+            y: window.compact ? 81 : activityTab.y
             width: 77
             height: 34
-            rotation: window.settingsOpen ? 0 : -42
+            rotation: window.compact ? -42 : 0
             padding: 0
             text: "Home"
-            primary: !window.settingsOpen
+            primary: window.compact
             Accessible.checkable: true
             Accessible.checked: primary
-            onClicked: window.openPage(false)
+            onClicked: window.openPage("home")
         }
 
         ChromeButton {
             id: settingsTab
             objectName: "settingsTab"
-            x: window.settingsOpen ? parent.width / 2 + 5 : parent.width - width - 59
-            y: window.settingsOpen ? Math.max(94, parent.height * 0.145) : 81
+            x: window.compact ? parent.width - width - 59 : activityTab.x + activityTab.width + 8
+            y: window.compact ? 81 : activityTab.y
             width: 91
             height: 34
-            rotation: window.settingsOpen ? 0 : 42
+            rotation: window.compact ? 42 : 0
             padding: 0
             text: "Settings"
-            primary: window.settingsOpen
+            primary: window.page === "settings"
             Accessible.checkable: true
             Accessible.checked: primary
-            onClicked: window.openPage(true)
+            onClicked: window.openPage("settings")
+        }
+
+        ChromeButton {
+            id: activityTab
+            objectName: "activityTab"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: window.compact ? homeContent.y + homeActions.y + homeActions.height + 2
+                              : Math.max(94, parent.height * 0.145)
+            width: 86
+            height: 34
+            padding: 0
+            text: "Activity"
+            primary: window.page === "activity"
+            Accessible.checkable: true
+            Accessible.checked: primary
+            onClicked: window.openPage("activity")
         }
 
         Row {
@@ -283,12 +311,12 @@ ApplicationWindow {
             }
             WindowButton {
                 objectName: "resizeCircleButton"
-                visible: window.settingsOpen && (window.settingsExpanded || desktop.canExpandSettings())
-                description: window.settingsExpanded ? "Restore Settings circle" : "Expand Settings circle"
-                text: window.settingsExpanded ? "↙" : "↗"
+                visible: !window.compact && (window.expanded || desktop.canExpandSettings())
+                description: window.expanded ? "Restore circle size" : "Expand circle"
+                text: window.expanded ? "↙" : "↗"
                 onClicked: {
-                    window.settingsExpanded = !window.settingsExpanded
-                    desktop.resizeForPage(true, window.settingsExpanded, true)
+                    window.expanded = !window.expanded
+                    desktop.resizeForPage(true, window.expanded, true)
                 }
             }
             WindowButton {
@@ -300,7 +328,8 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            visible: !window.settingsOpen
+            id: homeContent
+            visible: window.compact
             anchors.horizontalCenter: parent.horizontalCenter
             y: 104
             width: 286
@@ -308,7 +337,7 @@ ApplicationWindow {
 
             Image {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: feedback.visible ? 245 : 276
+                Layout.preferredWidth: feedback.visible ? 215 : 265
                 Layout.preferredHeight: Layout.preferredWidth * 158 / 340
                 sourceSize.width: 680
                 sourceSize.height: 316
@@ -334,7 +363,22 @@ ApplicationWindow {
                 }
             }
 
+            Label {
+                id: feedback
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 220
+                text: desktop.feedback && desktop.feedback !== desktop.statusText
+                      ? desktop.feedback
+                      : window.closeBlocked ? "Use Quit Somi to exit without a tray." : ""
+                visible: text.length > 0
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                color: window.secondaryInk
+                font.pixelSize: 12
+            }
+
             RowLayout {
+                id: homeActions
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 0
                 OrbitButton {
@@ -360,23 +404,19 @@ ApplicationWindow {
                 }
             }
 
-            Label {
-                id: feedback
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 220
-                text: desktop.feedback && desktop.feedback !== desktop.statusText
-                      ? desktop.feedback
-                      : window.closeBlocked ? "Use Quit Somi to exit without a tray." : ""
-                visible: text.length > 0
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                color: window.secondaryInk
-                font.pixelSize: 12
-            }
+        }
+
+        Activity {
+            activity: window.activity
+            visible: window.page === "activity"
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width * 0.77
+            y: Math.max(134, parent.height * 0.216)
+            height: parent.height * 0.818 - y
         }
 
         ColumnLayout {
-            visible: window.settingsOpen
+            visible: window.page === "settings"
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width * 0.77
             y: Math.max(134, parent.height * 0.216)

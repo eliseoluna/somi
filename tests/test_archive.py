@@ -85,5 +85,16 @@ class ArchiveTests(unittest.TestCase):
         )
 
 
+    def test_preview_is_read_only_and_filters_expired_turns(self):
+        archive = Archive(self.path, days=7)
+        self.assertEqual(archive.preview(20, 100), [])
+        self.assertFalse(self.path.exists())
+        archive.append("old", "reply", 1)
+        original = self.path.read_bytes()
+        self.assertEqual(archive.preview(20, 800000), [])
+        self.assertEqual(Archive(self.path, days=0).preview(20, 800000), [("old", "reply")])
+        self.assertEqual(self.path.read_bytes(), original)
+
+
 if __name__ == "__main__":
     unittest.main()

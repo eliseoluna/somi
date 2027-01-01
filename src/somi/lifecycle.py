@@ -1,12 +1,30 @@
 """The core owns state; local clients submit commands and read snapshots."""
 
 from collections import deque
+import json
 from threading import Condition
 from uuid import uuid4
 
 
 COMMANDS = ("status", "watch", "pause", "resume", "mute", "unmute", "quit")
 _ACTIONS = (set(COMMANDS) - {"watch"}) | {"activate"}
+_TIMINGS = ("capture_ms", "transcription_ms", "first_token_ms", "first_synthesis_ms",
+            "playback_dispatch_ms", "elapsed_ms")
+
+
+def _excerpt(text, budget):
+    """Fit a UTF-8 string into its share of the pipe's ASCII JSON reply."""
+    text = text[:budget + 1]
+    if len(json.dumps(text)) <= budget:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if len(json.dumps(text[:mid] + "…")) <= budget:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low] + "…"
 
 
 class TurnCancelled(Exception):
@@ -29,6 +47,20 @@ class Lifecycle:
         self._activation = 0
         self._revision = 0
         self._events = deque([self._snapshot()], maxlen=24)
+        self._conversation = deque(maxlen=5)
+        self._timings = {}
+
+    def record_conversation(self, question, answer):
+        turn = {"question": _excerpt(question, 430), "answer": _excerpt(answer, 1070)}
+        with self._changed:
+            if not self._stopping and not self._cancelled:
+                self._conversation.appendleft(turn)
+
+    def record_timings(self, timings):
+        with self._changed:
+            if not self._stopping:
+                self._timings = {key: timings[key] for key in _TIMINGS
+                                 if type(timings.get(key)) is int}
 
     def _snapshot(self):
         return {
@@ -101,6 +133,10 @@ class Lifecycle:
         with self._changed:
             if op == "events":
                 return self._read_events(message)
+            if op == "conversation" and message.keys() == {"op"}:
+                return {"turns": list(self._conversation)}
+            if op == "diagnostics":
+                return {**self._read_events(message), "timings": dict(self._timings)}
             if op not in _ACTIONS or message.keys() != {"op"}:
                 raise ValueError("Invalid local command.")
             if not self._stopping:

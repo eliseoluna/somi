@@ -141,7 +141,9 @@ def run_core(args, parser, path, *, control=None):
     from somi.llm import history_session
     from somi.main import main as listen
 
-    with dev.session(args.dev), history_session(archive, args.recall_history, style=style, facts=facts, weather=weather):
+    publish_turn = control.record_conversation if control else None
+    with dev.session(args.dev), history_session(archive, args.recall_history, style=style, facts=facts,
+                                               weather=weather, publish_turn=publish_turn):
         dev.show("Weather", "disabled" if not weather else
                  "enabled, home configured" if weather.home else "enabled, no home configured")
         if control:

@@ -185,6 +185,8 @@ def _respond(tts, audio, start_timeout_sec, start, reminders, calendar, control)
     except (OpenAIError, ChatError, httpx.HTTPError, json.JSONDecodeError, sf.SoundFileError) as exc:
         return _failed(stage, exc, control)
     timings["elapsed_ms"] = round((perf_counter() - start) * 1000)
+    if control:
+        control.record_timings(timings)
     logger.info("turn_complete", extra=timings)
     return True
 

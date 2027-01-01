@@ -3,11 +3,13 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from time import time
 import tomllib
 import unittest
 from unittest.mock import patch
 
 from somi.lifecycle import Lifecycle
+from somi.archive import Archive
 
 
 @unittest.skipUnless(sys.platform == "win32" and importlib.util.find_spec("PySide6"),
@@ -207,6 +209,40 @@ class TrayTests(unittest.TestCase):
         self.assertEqual(window.size(), home_size)
         self.resize_frames("settingsTab")
         self.assertEqual(window.size(), settings_size)
+
+    def test_activity_views_use_local_data_and_developer_requires_opt_in(self):
+        root = self.config.parent
+        self.config.write_text("[history]\nretention_days = 7\n", encoding="utf-8")
+        (root / "facts.toml").write_text('example = "synthetic fact"\n', encoding="utf-8")
+        Archive(root / "history.sqlite3", 7).append("saved question", "saved answer", int(time()))
+        self.control.record_conversation("live question", "<b>literal response</b>")
+        self.control.record_timings({"elapsed_ms": 65})
+        client = self.tray.CoreClient()
+        model = self.view.activity
+        model.requested.connect(client.select_activity)
+        client.activity_updated.connect(model.update)
+        with (
+            patch("somi.settings.config_dir", return_value=root),
+            patch.object(self.tray, "request", side_effect=lambda command, **_: self.control.request(command)) as request,
+        ):
+            client.poll()
+            self.view.open_window()
+            self.resize_frames("activityTab")
+            self.assertEqual(model.conversation[0]["answer"], "<b>literal response</b>")
+            self.qml_click(self.qml_item("memoryTab"))
+            self.assertEqual(model.conversation, [])
+            self.assertEqual(model.savedTurns[0]["question"], "saved question")
+            self.assertEqual(model.facts, [{"name": "example", "value": "synthetic fact"}])
+            self.qml_click(self.qml_item("developerTab"))
+            self.assertFalse(model.developerEnabled)
+            self.assertNotIn("diagnostics", [call.args[0]["op"] for call in request.call_args_list])
+            self.qml_click(self.qml_item("toggleDeveloperButton"))
+            self.assertTrue(model.developerEnabled)
+            self.assertIn({"label": "Total turn", "value": "65 ms"}, model.diagnostics)
+            self.assertNotIn("literal response", str(model.diagnostics))
+            self.resize_frames("homeTab")
+            self.assertFalse(model.developerEnabled)
+            self.assertEqual(model.diagnostics, [])
 
     def test_panel_renders_as_a_circle_with_transparent_corners(self):
         self.show_state()

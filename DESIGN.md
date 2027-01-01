@@ -290,6 +290,15 @@ speaking, paused and error states consistently across views. Send only the
 data needed by each view. Keep credentials out of QML, events and logs.
 Response popups and developer transcripts require explicit opt-in.
 
+Activity uses the larger circular window for Conversation, Memory and
+Developer. Conversation requests bounded excerpts of completed chat turns
+from the live core over the user-scoped pipe. Ordinary status and event
+responses carry no transcripts. Memory reads the SQLite archive and
+`facts.toml` on the desktop worker without recalling or sharing them.
+Developer subscribes only while explicitly enabled on its visible tab.
+It shows state changes and allowlisted numeric timings, then discards
+the displayed data when hidden.
+
 The Windows core reserves a named pipe for its user and session before voice
 startup. The pipe accepts local clients from the owning account and carries
 bounded JSON requests. The same reservation prevents a second launch from

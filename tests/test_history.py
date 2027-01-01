@@ -77,6 +77,14 @@ class HistorySessionTests(unittest.TestCase):
             self.assertEqual(len(llm._history), 2)
         self.assertEqual(self.archive.recent(5, 100), [])
 
+    def test_completed_session_turns_are_published_without_recalled_rows(self):
+        self.archive.append("earlier", "saved", 1)
+        publish = Mock()
+        with llm.history_session(self.archive, True, publish_turn=publish):
+            llm.chat("isolated", self.client, use_history=False)
+            llm.chat("current", self.client)
+        publish.assert_called_once_with("current", "answer")
+
     def test_only_selected_facts_reach_provider_and_only_during_launch(self):
         self.days = "7"
         path = self.archive.path.with_name("facts.toml")

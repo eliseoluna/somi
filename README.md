@@ -33,6 +33,18 @@ tool and history preferences. **Save settings** updates your local
 `config.toml`. Quit and relaunch Somi to apply all changes. Settings
 supplied by environment variables are read-only in the window.
 
+Open **Activity** on Home to view:
+
+- **Conversation** shows excerpts from up to five completed chat exchanges
+  in the current session.
+- **Memory** shows up to 20 recent saved exchanges and the valid entries
+  in your local `facts.toml`. Viewing them leaves the archive and fact
+  sharing settings untouched.
+- **Developer** shows text-free core state changes and the latest turn
+  timings after you choose **Enable diagnostics**. Leaving the view,
+  minimizing the window, or closing it disables the display and clears
+  its contents.
+
 The desktop starts the core if needed. If you still need to enter an API key,
 start `.\Run-Somi.cmd` in a terminal first. Existing Windows installs can
 rerun `setup.cmd` to install the tray dependency.

@@ -48,3 +48,16 @@ class Archive:
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("PRAGMA secure_delete = ON")
                 db.execute("DROP TABLE IF EXISTS turns")
+
+    def preview(self, limit: int, now: int) -> list[tuple[str, str]]:
+        """Read newest display excerpts without creating, pruning or recalling history."""
+        if not self.path.is_file():
+            return []
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'turns'").fetchone():
+                return []
+            return db.execute(
+                """SELECT substr(question, 1, 1200), substr(answer, 1, 2400)
+                   FROM turns WHERE ? = 0 OR created > ? ORDER BY created DESC, id DESC LIMIT ?""",
+                (self.days, now - self.days * 86400, limit),
+            ).fetchall()

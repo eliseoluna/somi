@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -60,6 +61,26 @@ class LifecycleTests(unittest.TestCase):
             self.control.check()
         self.assertTrue(self.control.begin())
         self.control.check()
+
+    def test_conversation_reply_is_bounded_and_stays_out_of_status_and_diagnostics(self):
+        for index in range(6):
+            self.control.record_conversation(f"synthetic {index} " + "😀" * 500, "😺" * 500)
+        reply = self.control.request({"op": "conversation"})
+        self.assertEqual(len(reply["turns"]), 5)
+        self.assertTrue(reply["turns"][0]["question"].startswith("synthetic 5"))
+        self.assertTrue(reply["turns"][0]["answer"].endswith("…"))
+        self.assertLessEqual(len(json.dumps(reply, separators=(",", ":"))), 8192)
+        status = self.command("status")
+        self.control.record_timings({"elapsed_ms": 53, "unrelated": "synthetic", "capture_ms": True})
+        diagnostics = self.control.request(
+            {"op": "diagnostics", "instance": status["instance"], "after": status["revision"]}
+        )
+        self.assertEqual(diagnostics["timings"], {"elapsed_ms": 53})
+        self.assertNotIn("synthetic", str(diagnostics))
+        self.assertNotIn("turns", status)
+        self.command("pause")
+        self.control.record_conversation("cancelled", "reply")
+        self.assertEqual(self.control.request({"op": "conversation"}), reply)
 
     def test_pause_acknowledges_after_microphone_closes_and_quit_unwinds(self):
         self.enterContext(patch.object(main, "get_tts_backend"))

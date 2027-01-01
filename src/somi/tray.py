@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabe
                                QVBoxLayout)
 from pywintypes import error
 
+from somi.desktop_activity import DesktopActivity, read_memory
 from somi.desktop_settings import DesktopSettings
 from somi.tray_theme import (CYAN, LAVENDER, LIME, MAGENTA, MENU_STYLE, PANEL_STYLE, SILVER,
                              OrbitArt, TrayArtwork, control_icon, panel_surface, somi_icon)
@@ -34,6 +35,14 @@ _PHASES = {
     "error": ("Core reported an error", MAGENTA),
     "stopping": ("Stopping", SILVER),
 }
+_TIMING_LABELS = {
+    "capture_ms": "Capture",
+    "transcription_ms": "Transcription",
+    "first_token_ms": "First text",
+    "first_synthesis_ms": "First synthesis",
+    "playback_dispatch_ms": "Capture to playback",
+    "elapsed_ms": "Total turn",
+}
 
 
 def _snapshot(op, timeout):
@@ -48,6 +57,7 @@ class CoreClient(QObject):
 
     updated = Signal(object, str)
     completed = Signal(str, bool)
+    activity_updated = Signal(int, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -55,6 +65,11 @@ class CoreClient(QObject):
         self._startup_deadline = 0
         self._connected = False
         self._feedback = ""
+        self._activity = ""
+        self._activity_revision = 0
+        self._latest_state = None
+        self._diagnostic_cursor = None
+        self._diagnostic_phases = []
 
     @Slot()
     def start(self):
@@ -72,6 +87,8 @@ class CoreClient(QObject):
             state = _snapshot("status", .12)
         except _CONNECTION_ERRORS:
             self._connected = False
+            self._latest_state = None
+            self._poll_activity()
             if self._process is not None and self._startup_deadline:
                 if self._process.poll() is None and monotonic() < self._startup_deadline:
                     self.updated.emit(None, "Starting core")
@@ -84,7 +101,64 @@ class CoreClient(QObject):
                 self._feedback = ""
             self._connected = True
             self._startup_deadline = 0
+            self._latest_state = state
             self.updated.emit(state, self._feedback)
+            self._poll_activity()
+
+    @Slot(int, str)
+    def select_activity(self, revision, mode):
+        self._activity, self._activity_revision = mode, revision
+        self._diagnostic_cursor = None
+        self._diagnostic_phases.clear()
+        if mode == "memory":
+            self.activity_updated.emit(revision, read_memory())
+        else:
+            self._poll_activity()
+
+    def _poll_activity(self):
+        if self._activity not in ("conversation", "developer"):
+            return
+        conversation = self._activity == "conversation"
+        if self._latest_state is None:
+            self._diagnostic_cursor = None
+            self._diagnostic_phases.clear()
+            data = {"conversationMessage" if conversation else "developerMessage": "Core disconnected."}
+        else:
+            try:
+                if conversation:
+                    data = {"conversation": request({"op": "conversation"}, timeout=.12)["turns"]}
+                else:
+                    data = self._read_diagnostics()
+            except (*_CONNECTION_ERRORS, KeyError, TypeError):
+                data = {"conversationMessage" if conversation else "developerMessage":
+                        "This view couldn’t read the core. It will retry while open."}
+        self.activity_updated.emit(self._activity_revision, data)
+
+    def _read_diagnostics(self):
+        state = self._latest_state
+        instance = state["instance"]
+        if self._diagnostic_cursor is None or self._diagnostic_cursor[0] != instance:
+            self._diagnostic_cursor = instance, state["revision"]
+            self._diagnostic_phases.clear()
+            self._append_phase(state)
+        _, revision = self._diagnostic_cursor
+        reply = request({"op": "diagnostics", "instance": instance, "after": revision}, timeout=.12)
+        confirmed = reply["state"]
+        self._diagnostic_cursor = confirmed["instance"], confirmed["revision"]
+        if reply["reset"]:
+            self._diagnostic_phases.clear()
+        for event in [*reply["events"], confirmed]:
+            self._append_phase(event)
+        timings = [{"label": label, "value": f"{reply['timings'][key]} ms"}
+                   for key, label in _TIMING_LABELS.items() if key in reply["timings"]]
+        return {"diagnostics": [*timings, *self._diagnostic_phases]}
+
+    def _append_phase(self, state):
+        phase, _ = _PHASES.get(state["phase"], ("Core connected", CYAN))
+        value = phase + (" · Speech muted" if state["muted"] else "")
+        if not self._diagnostic_phases or self._diagnostic_phases[0]["value"] != value:
+            self._diagnostic_phases.insert(0, {"label": "Core state", "value": value})
+            del self._diagnostic_phases[12:]
 
     @Slot(str)
     def send(self, op):
@@ -252,8 +326,9 @@ class TrayController(QObject):
         self._engine = QQmlApplicationEngine(self)
         self._engine.addImageProvider("tray", TrayArtwork())
         self._preferences = DesktopSettings(self._engine)
+        self.activity = DesktopActivity(self._engine)
         self._engine.setInitialProperties({
-            "desktop": self, "preferences": self._preferences, "homeSize": HOME_SIZE,
+            "desktop": self, "preferences": self._preferences, "activity": self.activity, "homeSize": HOME_SIZE,
         })
         self._engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("qml") / "Main.qml")))
         roots = self._engine.rootObjects()
@@ -473,6 +548,8 @@ def run_tray():
         thread.started.connect(client.start)
         thread.finished.connect(client.deleteLater)
         controller.command.connect(client.send)
+        controller.activity.requested.connect(client.select_activity)
+        client.activity_updated.connect(controller.activity.update)
         client.updated.connect(controller.update)
         client.completed.connect(controller.completed)
         controller.open_window()

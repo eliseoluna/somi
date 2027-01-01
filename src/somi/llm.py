@@ -20,6 +20,7 @@ from somi.tools.weather.routing import Context, WeatherTurn
 # Conversation history: a list of {"role", "content"} dicts.
 _history: list[dict] = []
 _archive: Archive | None = None
+_publish_turn = None
 MAX_HISTORY_TURNS = 5
 DEFAULT_STYLE = style_prompt("neutral", "standard", "default")
 _style = DEFAULT_STYLE
@@ -30,11 +31,13 @@ _last_weather = None
 
 
 @contextmanager
-def history_session(archive: Archive, recall: bool, *, style=DEFAULT_STYLE, facts=None, weather=None):
+def history_session(archive: Archive, recall: bool, *, style=DEFAULT_STYLE, facts=None, weather=None,
+                    publish_turn=None):
     """Scope conversation context and personalization to one launcher invocation."""
-    global _archive, _style, _facts, _fact_endpoint, _weather
+    global _archive, _publish_turn, _style, _facts, _fact_endpoint, _weather
     clear_history()
     _weather = weather
+    _publish_turn = publish_turn
     _style = style
     _facts = dict(facts or {})
     try:
@@ -53,6 +56,7 @@ def history_session(archive: Archive, recall: bool, *, style=DEFAULT_STYLE, fact
         yield
     finally:
         _archive = None
+        _publish_turn = None
         _weather = None
         _style = DEFAULT_STYLE
         _facts = {}
@@ -116,6 +120,8 @@ def _remember(text, reply, use_history, weather=None):
         # Commit only completed turns, keeping the first role after system a user.
         _history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply}])
         del _history[:-2 * MAX_HISTORY_TURNS]
+        if _publish_turn is not None:
+            _publish_turn(text, reply)
         if _archive is not None:
             try:
                 _archive.append(text, reply, int(time()))

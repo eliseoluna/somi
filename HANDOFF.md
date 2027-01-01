@@ -108,10 +108,26 @@ require live voice input or playback.
 One specification-only DeepSeek Harness attempt produced no files.
 The QML, Python changes and tests were written and verified locally.
 
+## Phase 3.4D
+
+Open Activity from Home. Conversation shows up to five completed current
+chat excerpts. Memory reads up to 20 saved exchanges and validated
+entries from `facts.toml` on the desktop worker. Developer is opt-in and
+shows core state and allowlisted timings. Leaving the view, hiding or
+minimizing the window clears the display and turns diagnostics off.
+Conversation text is absent from ordinary status and event replies.
+
+Native Windows verification covered the circular Activity views over
+an isolated named pipe with synthetic turns, a temporary archive and
+fact file, and diagnostics enablement and minimization. Live speech
+was outside this verification. One specification-only DeepSeek
+Harness attempt returned no files. Implementation and tests were
+completed locally.
+
 ## Next session
 
-Begin **3.4D** with conversation, memory and opt-in developer views.
+Begin **3.4E** with calendar, reminder and weather management within Somi.
 
-The baseline is **375 desktop tests and 5 server tests**. See
+The baseline is **379 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.
