@@ -66,11 +66,28 @@ preservation of a pending reminder, and watcher reconnection after
 restart all passed. Offline checks cover cancellation while a provider
 reply is pending and muting during playback.
 
+## Phase 3.4B
+
+Run `Run-Somi.cmd --tray` on Windows. The PySide6 tray and status panel
+share confirmed core state and offer Open Somi, pause or resume listening,
+mute or unmute speech, and quit. A second tray launch raises the existing
+panel. The future-Y2K style pairs a circular chrome-rimmed status panel and
+round controls with translucent bubbles on a pale blue and lavender surface.
+Use that direction and the existing status colors for the Qt Quick window.
+
+Before the visual revision, three native Windows launches with EarPods showed the panel in
+0.37–0.60 seconds and reached wake listening in 4.76–5.30 seconds. The
+tray process working set was 67.1–67.5 MiB after about three seconds idle,
+excluding the core process. The icon registered in all three runs.
+The live panel verified pause, resume, mute, unmute, and quit. A duplicate
+tray launch reused the original core.
+
 ## Next session
 
-Begin **3.4B** with the Windows tray. Connect the PySide6 controller to the
-existing core state and commands, then measure startup and idle memory.
+Begin **3.4C** with the Qt Quick main window and settings. Keep the tray
+controller and core connection shared, and verify close-to-tray,
+reopening, and access when Windows has no tray.
 
-The baseline is **356 desktop tests and 5 server tests**. See
+The baseline is **366 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.

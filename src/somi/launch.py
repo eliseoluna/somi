@@ -30,7 +30,7 @@ def prompt(endpoint: str, persist: bool) -> str:
     return key
 
 
-def configure_key() -> None:
+def configure_key(*, interactive=True) -> None:
     if settings.get("llm", "backend") != "api" or settings.get("llm", "api_key").strip():
         return
     endpoint = settings.get("llm", "base_url").rstrip("/")
@@ -40,6 +40,8 @@ def configure_key() -> None:
     if persist and not key:
         key = credentials.read()
     if not key:
+        if not interactive:
+            raise SystemExit("Start Somi from the terminal to configure the API key.")
         key = prompt(endpoint, persist)
     # Bind the session key to this URL even if the user edits config while running.
     os.environ["SOMI_LLM_BASE_URL"] = endpoint
@@ -129,7 +131,10 @@ def run_core(args, parser, path, *, control=None):
         weather = Weather.configured()
     except ValueError:
         parser.error("Check weather.enabled, city, region, country and cache_minutes (1 to 60).")
-    configure_key()
+    if args.background_core:
+        configure_key(interactive=False)
+    else:
+        configure_key()
     if control and control.stopping:
         return
 
@@ -154,6 +159,8 @@ def main() -> None:
                        help="Manage read-only Google Calendar access on Windows and exit")
     group.add_argument("--core", choices=COMMANDS,
                        help="Send a local command to the running Windows core")
+    group.add_argument("--tray", action="store_true", help="Open the Windows system tray")
+    group.add_argument("--background-core", action="store_true", help=argparse.SUPPRESS)
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
     group.add_argument("--clear-history", action="store_true", help="Delete saved conversations and exit")
@@ -162,8 +169,21 @@ def main() -> None:
     parser.add_argument("--fact", action="append", default=[], metavar="KEY",
                         help="Share a facts.toml entry with the provider this session (up to three)")
     args = parser.parse_args()
-    if args.fact and (args.set_key or args.forget_key or args.clear_history or args.calendar or args.core):
+    if args.fact and (args.set_key or args.forget_key or args.clear_history or args.calendar
+                      or args.core or args.tray or args.background_core):
         parser.error("--fact can only be used when starting a conversation.")
+    if args.tray:
+        if not WINDOWS:
+            parser.error("--tray requires Windows.")
+        if args.dev:
+            parser.error("--dev applies to terminal core launches.")
+        try:
+            from somi.tray import run_tray
+        except ModuleNotFoundError as exc:
+            if exc.name != "PySide6":
+                raise
+            raise SystemExit("Run setup.cmd to install the Windows tray dependencies.") from None
+        raise SystemExit(run_tray())
     try:
         if args.calendar:
             if not WINDOWS:

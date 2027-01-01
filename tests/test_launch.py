@@ -55,6 +55,12 @@ class KeyTests(unittest.TestCase):
         self.read.assert_not_called()
         self.prompt.assert_not_called()
 
+    def test_background_core_with_no_key_exits_without_prompting(self):
+        with self.assertRaisesRegex(SystemExit, "terminal"):
+            launch.configure_key(interactive=False)
+        self.prompt.assert_not_called()
+        self.save.assert_not_called()
+
 
 class MicrophoneTests(unittest.TestCase):
     def setUp(self):

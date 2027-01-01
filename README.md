@@ -12,6 +12,19 @@ With the default Windows setup, audio processing stays local. DeepSeek receives 
 
 ### Control a running instance
 
+On Windows, run `.\Run-Somi.cmd --tray` to open the status panel and add
+the Somi icon to the notification area. Launch it again, click the icon,
+or choose **Open Somi** from the tray menu to reopen the panel. Use the
+menu or panel to pause listening, mute speech, or quit. Windows may put
+the icon under the taskbar overflow arrow.
+
+Drag the circular panel by its background to move it. Use **×** or **Esc**
+to dismiss it to the tray.
+
+The tray starts the core if needed. If you still need to enter an API key,
+start `.\Run-Somi.cmd` in a terminal first. Existing Windows installs can
+rerun `setup.cmd` to install the tray dependency.
+
 Windows runs one core per user session. A second launch attaches to the
 running core. To apply startup options such as `--dev`, quit and relaunch.
 From another PowerShell window in the repository, use these commands.

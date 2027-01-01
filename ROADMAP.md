@@ -105,7 +105,7 @@ Every feature uses the same Somi core and one tray icon.
 - [x] 3.4A. Separate the headless core from desktop startup. Add single-instance
   handling, local commands, state events, reconnection and orderly shutdown.
   Verify a second launch cannot duplicate microphone capture or reminders.
-- [ ] 3.4B. Build the Windows tray with PySide6. Show status, open Somi,
+- [x] 3.4B. Build the Windows tray with PySide6. Show status, open Somi,
   pause listening, mute speech and quit. Measure startup and idle memory.
 - [ ] 3.4C. Build the main window and settings with Qt Quick and QML. Verify
   close-to-tray, reopening and access when the tray is unavailable.

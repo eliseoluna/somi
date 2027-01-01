@@ -300,6 +300,15 @@ a fresh snapshot if the core restarts or the cursor expires. A pause
 request appears immediately in the snapshot. The paused phase is published
 after the foreground has released its input stream.
 
+The Windows tray has its own single-instance activation endpoint. It
+attaches to the running core or starts it in a background process. Pipe
+requests run on a Qt worker thread, and the notification-area menu and
+status panel share the same confirmed snapshot. The future-Y2K desktop
+style uses reflective silver spheres, translucent bubbles, and circular
+controls on a pale blue and lavender surface. Cyan, magenta, lime and
+silver still signal core status. Carry this visual direction into the Qt
+Quick window.
+
 ### Lifecycle and controls
 
 - Opening a window or reconnecting the desktop must reuse the running core.
