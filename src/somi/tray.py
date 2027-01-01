@@ -17,6 +17,7 @@ from pywintypes import error
 
 from somi.desktop_activity import DesktopActivity, read_memory
 from somi.desktop_settings import DesktopSettings
+from somi.desktop_tools import DesktopTools, ToolsWorker
 from somi.tray_theme import (CYAN, LAVENDER, LIME, MAGENTA, MENU_STYLE, PANEL_STYLE, SILVER,
                              OrbitArt, TrayArtwork, control_icon, panel_surface, somi_icon)
 from somi.windows_ipc import InstanceActive, PipeServer, endpoint, request
@@ -327,8 +328,10 @@ class TrayController(QObject):
         self._engine.addImageProvider("tray", TrayArtwork())
         self._preferences = DesktopSettings(self._engine)
         self.activity = DesktopActivity(self._engine)
+        self.tools = DesktopTools(self._engine)
         self._engine.setInitialProperties({
-            "desktop": self, "preferences": self._preferences, "activity": self.activity, "homeSize": HOME_SIZE,
+            "desktop": self, "preferences": self._preferences, "activity": self.activity,
+            "tools": self.tools, "homeSize": HOME_SIZE,
         })
         self._engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("qml") / "Main.qml")))
         roots = self._engine.rootObjects()
@@ -550,12 +553,22 @@ def run_tray():
         controller.command.connect(client.send)
         controller.activity.requested.connect(client.select_activity)
         client.activity_updated.connect(controller.activity.update)
+        tools_thread = QThread(app)
+        tools_worker = ToolsWorker(request)
+        tools_worker.moveToThread(tools_thread)
+        tools_thread.finished.connect(tools_worker.deleteLater)
+        controller.tools.requested.connect(tools_worker.run)
+        tools_worker.completed.connect(controller.tools.update)
         client.updated.connect(controller.update)
         client.completed.connect(controller.completed)
         controller.open_window()
         thread.start()
+        tools_thread.start()
         try:
             return app.exec()
         finally:
+            controller.tools.stop()
+            tools_thread.quit()
             thread.quit()
             thread.wait()
+            tools_thread.wait()

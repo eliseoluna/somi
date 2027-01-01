@@ -124,10 +124,27 @@ was outside this verification. One specification-only DeepSeek
 Harness attempt returned no files. Implementation and tests were
 completed locally.
 
+## Phase 3.4E
+
+Open Tools from Home. The Calendar tab offers a read-only primary calendar
+agenda and Google connection controls. Reminders lists pending timers
+and reminders and sends additions and confirmed cancellations through the
+running core's scheduler. Weather uses saved preferences and optional
+manual places to ask Open-Meteo for current or upcoming forecasts.
+Weather settings are available from the tab. The window remains circular.
+
+Native Windows verification covered the layout, week display, weather
+settings navigation, and timer creation and confirmed cancellation over an
+isolated user-scoped pipe. Calendar events and forecasts used synthetic
+data. Live Google sign-in, requests to Open-Meteo and spoken delivery
+were outside this verification. One specification-only DeepSeek Harness
+attempt returned no files. Implementation and tests were completed locally.
+
 ## Next session
 
-Begin **3.4E** with calendar, reminder and weather management within Somi.
+Begin **3.4F** with calendar creation and editing, separate write
+authorization and confirmed previews.
 
-The baseline is **379 desktop tests and 5 server tests**. See
+The baseline is **385 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.

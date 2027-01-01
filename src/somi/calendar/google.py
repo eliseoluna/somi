@@ -80,8 +80,11 @@ def _page(client, headers, params):
 
 
 class GoogleCalendar:
-    def __init__(self, *, include_titles: bool = True):
+    def __init__(self, *, include_titles: bool = True, timeout=10, max_pages=None):
         self.fields = FIELDS if include_titles else FIELDS.replace("summary,", "")
+        self.timeout = timeout
+        self.max_pages = max_pages
+        self.zone = None
 
     def events(self, window: TimeRange) -> tuple[Event, ...]:
         # The API ignores fractional seconds. Round outwards, then filter locally.
@@ -93,7 +96,7 @@ class GoogleCalendar:
         events = []
         seen = set()
         try:
-            with httpx.Client(timeout=10) as client:
+            with httpx.Client(timeout=self.timeout) as client:
                 headers = _headers(client, _load())
                 while True:
                     page = _page(client, headers, params)
@@ -105,9 +108,10 @@ class GoogleCalendar:
                         if event and event.when.overlaps(window):
                             events.append(event)
                     if "nextPageToken" not in page:
+                        self.zone = zone
                         return tuple(events)
                     token = _required(page, "nextPageToken")
-                    if token in seen:
+                    if token in seen or (self.max_pages is not None and len(seen) + 1 >= self.max_pages):
                         raise CalendarUnavailable()
                     seen.add(token)
                     params["pageToken"] = token

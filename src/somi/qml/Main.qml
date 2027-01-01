@@ -9,6 +9,7 @@ ApplicationWindow {
     required property var desktop
     required property var preferences
     required property var activity
+    required property var tools
     required property int homeSize
 
     width: homeSize
@@ -32,6 +33,7 @@ ApplicationWindow {
     property bool expanded: false
     property bool changingPage: false
     property string nextPage: "home"
+    property string settingsDestination: ""
 
     function openPage(target) {
         if (changingPage || target === page)
@@ -51,17 +53,38 @@ ApplicationWindow {
         changingPage = false
         pageLayer.opacity = 1
         desktop.resizeForPage(!compact, expanded, false)
+        jumpToSettingsSection()
     }
 
-    function syncActivity() {
+    function jumpToSettingsSection() {
+        if (page !== "settings" || !settingsDestination)
+            return
+        const destination = settingsDestination
+        settingsDestination = ""
+        Qt.callLater(function() {
+            for (let i = 0; i < settingsSections.count; ++i) {
+                const section = settingsSections.itemAt(i)
+                if (section.modelData.id === destination) {
+                    const scrollEnd = settingsView.contentHeight - settingsView.availableHeight
+                    settingsView.contentItem.contentY = Math.max(0, Math.min(scrollEnd, section.y))
+                    return
+                }
+            }
+        })
+    }
+
+    function syncViews() {
         if (activity)
             activity.setVisible(page === "activity" && visible && visibility !== Window.Minimized
                                 && (!changingPage || nextPage === "activity"))
+        if (tools)
+            tools.setVisible(page === "tools" && visible && visibility !== Window.Minimized
+                             && (!changingPage || nextPage === "tools"))
     }
 
-    onPageChanged: syncActivity()
-    onChangingPageChanged: syncActivity()
-    onVisibilityChanged: syncActivity()
+    onPageChanged: syncViews()
+    onChangingPageChanged: syncViews()
+    onVisibilityChanged: syncViews()
 
     palette.text: ink
     palette.buttonText: ink
@@ -103,7 +126,9 @@ ApplicationWindow {
             pageLayer.opacity = Math.max(0, (progress - 0.48) / 0.52)
             if (progress === 1) {
                 window.changingPage = false
-                const tab = window.compact ? homeTab : window.page === "activity" ? activityTab : settingsTab
+                window.jumpToSettingsSection()
+                const tabs = {"home": homeTab, "activity": activityTab, "tools": toolsTab, "settings": settingsTab}
+                const tab = tabs[window.page]
                 tab.forceActiveFocus(Qt.TabFocusReason)
             }
         }
@@ -269,7 +294,7 @@ ApplicationWindow {
         ChromeButton {
             id: settingsTab
             objectName: "settingsTab"
-            x: window.compact ? parent.width - width - 59 : activityTab.x + activityTab.width + 8
+            x: window.compact ? parent.width - width - 59 : toolsTab.x + toolsTab.width + 8
             y: window.compact ? 81 : activityTab.y
             width: 91
             height: 34
@@ -285,7 +310,7 @@ ApplicationWindow {
         ChromeButton {
             id: activityTab
             objectName: "activityTab"
-            anchors.horizontalCenter: parent.horizontalCenter
+            x: window.compact ? parent.width / 2 - width - 4 : parent.width / 2 - 90
             y: window.compact ? homeContent.y + homeActions.y + homeActions.height + 2
                               : Math.max(94, parent.height * 0.145)
             width: 86
@@ -296,6 +321,21 @@ ApplicationWindow {
             Accessible.checkable: true
             Accessible.checked: primary
             onClicked: window.openPage("activity")
+        }
+
+        ChromeButton {
+            id: toolsTab
+            objectName: "toolsTab"
+            x: activityTab.x + activityTab.width + 8
+            y: activityTab.y
+            width: 70
+            height: 34
+            padding: 0
+            text: "Tools"
+            primary: window.page === "tools"
+            Accessible.checkable: true
+            Accessible.checked: primary
+            onClicked: window.openPage("tools")
         }
 
         Row {
@@ -415,6 +455,19 @@ ApplicationWindow {
             height: parent.height * 0.818 - y
         }
 
+        Tools {
+            tools: window.tools
+            visible: window.page === "tools"
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width * 0.77
+            y: Math.max(134, parent.height * 0.216)
+            height: parent.height * 0.818 - y
+            onOpenSettings: {
+                window.settingsDestination = "weather"
+                window.openPage("settings")
+            }
+        }
+
         ColumnLayout {
             visible: window.page === "settings"
             anchors.horizontalCenter: parent.horizontalCenter
@@ -468,6 +521,7 @@ ApplicationWindow {
                     spacing: 20
 
                     Repeater {
+                        id: settingsSections
                         model: preferences.sections
                         delegate: ColumnLayout {
                             id: section

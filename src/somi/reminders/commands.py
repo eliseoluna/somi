@@ -13,7 +13,7 @@ _CANCEL = re.compile(r"(?:cancel|delete|remove|stop) (?:the |my )?(timer|reminde
 _HELP = "Please say set a timer for five minutes, or remind me tomorrow at nine AM to call Alex."
 
 
-def _when(text, now):
+def reminder_time(text, now):
     if text.lower().startswith("in "):
         seconds = parse_duration(text[3:])
         return now + seconds, 0, "in " + format_duration(seconds)
@@ -39,7 +39,7 @@ def _reminder(text, now):
         body = text[3:]
         for match in re.finditer(r" (?:in|at|tomorrow|today|every|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) ", body, re.I):
             try:
-                timing = _when(body[match.start() + 1:], now)
+                timing = reminder_time(body[match.start() + 1:], now)
             except ValueError:
                 if body[match.start() + 1:].lower().startswith(("today at ", "tomorrow at ", "every ")):
                     raise
@@ -47,7 +47,7 @@ def _reminder(text, now):
             return body[:match.start()], timing
     else:
         when, label = re.split(r" to ", text, maxsplit=1, flags=re.I)
-        return label, _when(when, now)
+        return label, reminder_time(when, now)
     raise ValueError("Missing time.")
 
 
@@ -57,6 +57,10 @@ def _describe(item, now):
         status = format_duration(remaining) + " left" if remaining > 0 else "due now"
         return f"Timer {item.id}, {status}."
     return f"Reminder {item.id}, {_time(item.due, item.repeat)}, {item.label}."
+
+
+def valid_label(label):
+    return 1 <= len(label) <= 160 and label.isprintable() and any(c.isalnum() for c in label)
 
 
 class Commands:
@@ -133,7 +137,7 @@ class Commands:
             if lower.startswith("remind me "):
                 label, (due, repeat, timing) = _reminder(text[10:], now)
                 label = label.strip(" ,")
-                if not 1 <= len(label) <= 160 or not label.isprintable() or not any(c.isalnum() for c in label):
+                if not valid_label(label):
                     raise ValueError
                 saved = self.schedule.add("reminder", label, due, repeat)
                 self.last_kind = "reminder"

@@ -45,6 +45,14 @@ SECTIONS = [
         field("history.retention_days", "Keep conversation history (days)", "int", maximum=365,
               help_text="0 keeps history in memory. Somi stores retained exchanges as plain text locally."),
     ]},
+    {"title": "Weather", "id": "weather", "fields": [
+        field("weather.enabled", "Enable Open-Meteo forecasts", "bool",
+              help_text="Forecast lookups send the requested place and forecast coordinates to Open-Meteo."),
+        field("weather.city", "Home city", help_text="Leave blank to enter a city for each lookup."),
+        field("weather.region", "Home region"),
+        field("weather.country", "Home country code"),
+        field("weather.cache_minutes", "Current conditions cache (minutes)", "int", minimum=1, maximum=60),
+    ]},
 ]
 FIELDS = {entry["id"]: entry for section in SECTIONS for entry in section["fields"]}
 
@@ -64,6 +72,10 @@ def normalize(key, value):
                 return float(value) if "." in value else int(value)
         elif kind == "choice":
             if value in FIELDS[key]["options"]:
+                return value
+        elif key in ("weather.city", "weather.region", "weather.country"):
+            if (len(value) <= 64 and all(c.isalpha() or c in " .-'’" for c in value)
+                    and (key != "weather.city" or not value or any(c.isalpha() for c in value))):
                 return value
         elif key in ("audio.input_device", "tts.remote_voice") or value:
             return value

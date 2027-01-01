@@ -2,9 +2,11 @@
 
 from pathlib import Path
 import sqlite3
+from threading import Event
 from time import time
 
 from .commands import Commands
+from . import desktop
 from .store import Schedule
 
 
@@ -18,6 +20,7 @@ class Reminders:
         self.commands = Commands(self.schedule)
         self.clock = clock
         self.next_due = 0
+        self._schedule_changed = Event()
 
     def refresh(self):
         # A failed read retries later without spinning or blocking conversation.
@@ -27,8 +30,23 @@ class Reminders:
 
     def check(self):
         # Called once per wake frame. Only touch SQLite on a deadline.
-        if self.clock() >= self.next_due:
+        if self._schedule_changed.is_set() or self.clock() >= self.next_due:
             raise AlertDue
+
+    def desktop_request(self, message):
+        op = message["op"]
+        try:
+            if op == "reminder-list":
+                return desktop.view(self.schedule, message)
+            mutation = desktop.add if op == "reminder-add" else desktop.cancel
+            changed, status = mutation(self.schedule, message, self.clock())
+        except (OSError, sqlite3.Error):
+            return {"message": "Couldn’t access the local schedule."}
+        except (ValueError, OverflowError):
+            return {"message": "Check the item and its time, then try again."}
+        if changed:
+            self._schedule_changed.set()
+        return {"changed": changed, "message": status}
 
     def handle(self, text):
         try:
@@ -42,6 +60,9 @@ class Reminders:
 
     def pending_audio(self, announce):
         """Deliver serially, and acknowledge each alert only after playback."""
+        if self._schedule_changed.is_set():
+            self._schedule_changed.clear()
+            self.next_due = 0
         if self.clock() < self.next_due:
             return
         self.next_due = self.clock() + 30

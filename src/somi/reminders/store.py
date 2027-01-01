@@ -53,18 +53,24 @@ class Schedule:
                                 (kind, label, due, repeat))
             return cursor.rowcount == 1
 
-    def upcoming(self, kind=None):
+    def upcoming(self, kind=None, *, limit=-1, offset=0):
         if not self.path.exists():
             return []
         with self._db() as db:
             rows = db.execute("""SELECT id,kind,label,due,repeat FROM alerts
-                WHERE (? IS NULL OR kind=?) ORDER BY due,id""", (kind, kind))
+                WHERE (? IS NULL OR kind=?) ORDER BY due,id LIMIT ? OFFSET ?""",
+                              (kind, kind, limit, offset))
             return [Alert(*row) for row in rows]
 
     def cancel(self, alert):
         with self._db() as db:
             return db.execute("DELETE FROM alerts WHERE id=? AND due=?",
                               (alert.id, alert.due)).rowcount == 1
+
+    def cancel_pending(self, item_id, due, now):
+        with self._db() as db:
+            return db.execute("DELETE FROM alerts WHERE id=? AND due=? AND retry<=?",
+                              (item_id, due, now)).rowcount == 1
 
     def next_due(self):
         if not self.path.exists():

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from somi.lifecycle import Lifecycle
 from somi.archive import Archive
+from somi.reminders import Reminders
 
 
 @unittest.skipUnless(sys.platform == "win32" and importlib.util.find_spec("PySide6"),
@@ -243,6 +244,26 @@ class TrayTests(unittest.TestCase):
             self.resize_frames("homeTab")
             self.assertFalse(model.developerEnabled)
             self.assertEqual(model.diagnostics, [])
+
+    def test_tools_can_add_and_confirm_cancelling_a_timer(self):
+        self.control.set_reminders(Reminders(self.config.parent / "reminders.sqlite3"))
+        worker = self.tray.ToolsWorker(lambda command, **_: self.control.request(command))
+        tools = self.view.tools
+        tools.requested.connect(worker.run)
+        worker.completed.connect(tools.update)
+        self.show_state()
+        self.view.open_window()
+        self.resize_frames("toolsTab")
+        self.qml_click(self.qml_item("remindersTab"))
+        self.qml_click(self.qml_item("selectTimerButton"))
+        self.qml_item("reminderWhen").setProperty("text", "10 minutes")
+        self.qml_click(self.qml_item("addReminderButton"))
+        self.assertEqual(tools.rows[0]["title"], "10 minutes")
+        self.qml_click(self.qml_item("cancelReminderButton"))
+        self.assertEqual(len(tools.rows), 1)
+        self.qml_click(self.qml_item("confirmCancelButton"))
+        self.assertEqual(tools.rows, [])
+        self.assertEqual(tools.message, "Cancelled.")
 
     def test_panel_renders_as_a_circle_with_transparent_corners(self):
         self.show_state()

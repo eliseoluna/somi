@@ -110,7 +110,7 @@ Every feature uses the same Somi core and one tray icon.
 - [x] 3.4C. Build the main window and settings with Qt Quick and QML. Verify
   close-to-tray, reopening and access when the tray is unavailable.
 - [x] 3.4D. Add conversation, memory and opt-in developer views.
-- [ ] 3.4E. Add calendar, reminder and weather management within Somi.
+- [x] 3.4E. Add calendar, reminder and weather management within Somi.
 - [ ] 3.4F. Add calendar creation and editing with separate write authorization
   and confirmed previews. Cover invitations, recurring events and deletion.
 - [ ] 3.4G. Add opt-in Windows startup and notifications. Verify sleep, resume,

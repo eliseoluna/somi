@@ -5,6 +5,7 @@ import json
 from threading import Condition
 from uuid import uuid4
 
+from somi.reminders.desktop import OPS as REMINDER_OPS
 
 COMMANDS = ("status", "watch", "pause", "resume", "mute", "unmute", "quit")
 _ACTIONS = (set(COMMANDS) - {"watch"}) | {"activate"}
@@ -49,6 +50,11 @@ class Lifecycle:
         self._events = deque([self._snapshot()], maxlen=24)
         self._conversation = deque(maxlen=5)
         self._timings = {}
+        self._reminders = None
+
+    def set_reminders(self, reminders):
+        with self._changed:
+            self._reminders = reminders
 
     def record_conversation(self, question, answer):
         turn = {"question": _excerpt(question, 430), "answer": _excerpt(answer, 1070)}
@@ -130,6 +136,12 @@ class Lifecycle:
         if not isinstance(message, dict) or not isinstance(message.get("op"), str):
             raise ValueError("Invalid local command.")
         op = message["op"]
+        if op in REMINDER_OPS:
+            with self._changed:
+                reminders = None if self._stopping else self._reminders
+            if reminders is None:
+                return {"message": "Reminders need a running core with tools enabled."}
+            return reminders.desktop_request(message)
         with self._changed:
             if op == "events":
                 return self._read_events(message)

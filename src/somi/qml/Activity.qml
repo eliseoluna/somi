@@ -20,36 +20,6 @@ ColumnLayout {
     onSectionChanged: resetScroll()
     onShowFactsChanged: resetScroll()
 
-    component ActivityButton: Basic.Button {
-        id: button
-        property bool selected: false
-        hoverEnabled: true
-        padding: 7
-        font.weight: selected ? Font.DemiBold : Font.Medium
-        contentItem: Text {
-            text: button.text
-            font: button.font
-            color: view.ink
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            implicitHeight: 34
-            radius: height / 2
-            border.color: button.activeFocus ? "#574fa2" : "#a1adce"
-            border.width: button.activeFocus ? 2 : 1
-            gradient: Gradient {
-                GradientStop { position: 0; color: "#ffffff" }
-                GradientStop { position: 0.4; color: "#f7fbff" }
-                GradientStop {
-                    position: 0.53
-                    color: button.selected ? "#c7b5fb" : button.hovered ? "#b8eafa" : "#dce7fa"
-                }
-                GradientStop { position: 1; color: "#f0f3ff" }
-            }
-        }
-    }
-
     component Reading: Label {
         Layout.fillWidth: true
         color: view.ink
@@ -114,7 +84,7 @@ ColumnLayout {
                 {id: "memory", label: "Memory"},
                 {id: "developer", label: "Developer"}
             ]
-            delegate: ActivityButton {
+            delegate: SectionPill {
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
@@ -185,19 +155,19 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: view.section === "memory"
                 spacing: 5
-                ActivityButton {
+                SectionPill {
                     Layout.fillWidth: true
                     text: "Saved chats"
                     selected: !view.showFacts
                     onClicked: view.showFacts = false
                 }
-                ActivityButton {
+                SectionPill {
                     Layout.fillWidth: true
                     text: "Facts"
                     selected: view.showFacts
                     onClicked: view.showFacts = true
                 }
-                ActivityButton {
+                SectionPill {
                     objectName: "refreshMemoryButton"
                     text: "Refresh"
                     onClicked: activity.refresh()
@@ -241,7 +211,7 @@ ColumnLayout {
                 visible: view.section === "developer"
                 text: "Show core state changes and the latest turn timings. Diagnostics turn off when you leave this tab."
             }
-            ActivityButton {
+            SectionPill {
                 visible: view.section === "developer"
                 objectName: "toggleDeveloperButton"
                 text: activity.developerEnabled ? "Stop diagnostics" : "Enable diagnostics"

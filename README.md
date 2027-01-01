@@ -45,6 +45,21 @@ Open **Activity** on Home to view:
   minimizing the window, or closing it disables the display and clears
   its contents.
 
+Open **Tools** on Home for the weekly Google Calendar agenda, timers and
+reminders, and forecasts. Each view stays inside the circular window.
+
+- **Calendar** loads the primary calendar on request. **Connect** opens
+  Google’s read-only consent flow using the setup below. Use the arrows
+  to change weeks and **Disconnect** to remove access.
+- **Reminders** lists pending timers and reminders from the running
+  core. Add a timer with a duration such as `10 minutes`, or give a
+  reminder a name and a time such as `tomorrow at 9 am` or
+  `every Monday at 9 am`. Confirm before cancelling a listed item.
+- **Weather** checks a named place or your configured home. Use **Weather
+  settings** to enable Open-Meteo and optionally set a home. Desktop
+  forecasts use saved settings immediately. Restart the core to apply
+  them to voice requests.
+
 The desktop starts the core if needed. If you still need to enter an API key,
 start `.\Run-Somi.cmd` in a terminal first. Existing Windows installs can
 rerun `setup.cmd` to install the tray dependency.

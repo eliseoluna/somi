@@ -257,8 +257,9 @@ scheduler continue running unless explicitly paused or stopped.
 
 Keep the Python core runnable without Qt for terminal use, development and
 offline tests. One core owns microphone capture, loaded models, playback,
-conversation state, configuration, permissions and scheduling. It also owns
-the weather and calendar managers. A second launch should activate or attach
+conversation state and scheduling. It owns the voice weather and calendar
+context. Desktop agenda and forecast reads use the same service implementations
+on a separate worker. A second launch should activate or attach
 to the running instance before allocating audio devices or loading models.
 
 Use **PySide6 with Qt Quick and QML** for the desktop. One Qt process owns
@@ -363,8 +364,15 @@ PKCE. Only the client credentials and refresh token persist in a dedicated
 Windows Credential Manager entry. Access tokens stay in memory. The Google
 adapter requests expanded occurrences from the primary calendar with a
 restricted field list. Status requests only the time zone. Disconnect removes
-the credential locally and attempts Google revocation. The same controls
-belong in the unified Somi desktop application.
+the credential locally and attempts Google revocation. The desktop opens
+the same connection commands on request and reads a week at a time from
+the primary calendar. It keeps agenda titles inside the desktop view.
+
+The desktop submits structured timer and reminder commands over the local
+core pipe. The foreground scheduler wakes to account for changes and is
+the only announcement owner. A cancellation identifies the displayed
+occurrence and leaves a reserved delivery alone. Neither agenda rows nor
+reminder labels are part of ordinary lifecycle snapshots.
 
 The voice loop checks for calendar commands after timers and reminders and
 before entering chat. Recognized commands use fixed English patterns, never

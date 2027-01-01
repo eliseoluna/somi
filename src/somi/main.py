@@ -258,6 +258,9 @@ def main(control=None) -> None:
     reminders = None
     if settings.get("tools", "mode") in ("auto", "local", "enabled"):
         reminders = Reminders(settings.config_dir() / "reminders.sqlite3")
+    if control:
+        control.set_reminders(reminders)
+
     def recovery_wait(seconds):
         control.wait(seconds)
         control.check()
