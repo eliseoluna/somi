@@ -82,12 +82,36 @@ excluding the core process. The icon registered in all three runs.
 The live panel verified pause, resume, mute, unmute, and quit. A duplicate
 tray launch reused the original core.
 
+## Phase 3.4C
+
+`Run-Somi.cmd --tray` opens the circular Qt Quick window. Home, the
+tray menu and the circular Quick controls panel use the same controller
+and core connection. Settings edits listening, speech, response, tool
+and history preferences. It preserves unrelated TOML entries and honors
+environment overrides. Restart Somi to apply all saved changes.
+
+Home uses the Quick controls panel's pearl surface, orbit artwork and
+chrome control icons, with angled navigation pills on the rim. The circle
+grows or shrinks with a short fade between Home and Settings. Settings
+scrolls inside the circle and fits the screen when expanded.
+The separate Quick controls panel is 210 by 210 logical pixels with icon
+controls and tooltips. Use circular windows for future pages and panels
+where practical.
+
+Native Windows verification used isolated named pipes and a synthetic
+core. Closing hid the window to the tray, a second desktop launch
+reopened it, and mute and quit went through the existing core
+connection. Qt tests simulated tray unavailability and verified the
+window and its quit control stayed accessible. The phase did not
+require live voice input or playback.
+
+One specification-only DeepSeek Harness attempt produced no files.
+The QML, Python changes and tests were written and verified locally.
+
 ## Next session
 
-Begin **3.4C** with the Qt Quick main window and settings. Keep the tray
-controller and core connection shared, and verify close-to-tray,
-reopening, and access when Windows has no tray.
+Begin **3.4D** with conversation, memory and opt-in developer views.
 
-The baseline is **366 desktop tests and 5 server tests**. See
+The baseline is **375 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.

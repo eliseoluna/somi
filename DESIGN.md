@@ -239,13 +239,13 @@ tray, main window and optional floating companion all control the same
 assistant. Calendar, weather, reminders and future integrations belong inside
 Somi. None creates its own tray icon, listener or application lifecycle.
 
-This is the accepted desktop design. The current release still runs from the
-terminal. See the [implementation order](ROADMAP.md#desktop-application).
+The Windows desktop starts with `Run-Somi.cmd --tray`. See the
+[implementation order](ROADMAP.md#desktop-application).
 
 | Interface | Responsibility | Lifetime |
 | --- | --- | --- |
 | Windows system tray | Show status, open Somi, pause or resume listening, mute speech and quit | Available throughout the desktop session |
-| Main window | Manage settings, connections, conversations, memory, reminders, calendar, weather and diagnostics | Open from the tray or companion. Close to hide |
+| Main window | Show status and edit preferences. Settings, conversations and integrations share this window as they are added | Open from the tray. Close to hide when the tray is available |
 | Floating companion | Show a resizable circle, voice activity, brief replies and optional weather or calendar popups | Optional in Phase 4. Hiding it leaves the tray accessible |
 
 For example, clicking the next appointment in the companion opens the
@@ -262,10 +262,12 @@ the weather and calendar managers. A second launch should activate or attach
 to the running instance before allocating audio devices or loading models.
 
 Use **PySide6 with Qt Quick and QML** for the desktop. One Qt process owns
-the tray icon and both top-level windows. Use a normal resizable main window
-and a separate frameless companion with docked popups. Keep rendering and
-input on the Qt event loop. Run inference, network calls and scheduling
-outside that loop.
+the tray icon and desktop windows. The main window uses a compact circle
+for Home and a larger circle for Settings. Size future pages and panels
+as circles where practical, with scrolling for content that exceeds the
+available space. The future companion uses a separate frameless window
+with docked popups. Keep rendering and input on the Qt event loop. Run
+inference, network calls and scheduling outside that loop.
 
 ```text
 Windows tray       Main window       Floating companion
@@ -302,12 +304,16 @@ after the foreground has released its input stream.
 
 The Windows tray has its own single-instance activation endpoint. It
 attaches to the running core or starts it in a background process. Pipe
-requests run on a Qt worker thread, and the notification-area menu and
-status panel share the same confirmed snapshot. The future-Y2K desktop
+requests run on a Qt worker thread, and the notification-area menu, quick
+controls and main window share the same confirmed snapshot. The future-Y2K desktop
 style uses reflective silver spheres, translucent bubbles, and circular
 controls on a pale blue and lavender surface. Cyan, magenta, lime and
-silver still signal core status. Carry this visual direction into the Qt
-Quick window.
+silver signal core status in the status panel and Qt Quick window.
+
+The settings editor exposes an explicit set of preferences to QML. It
+validates edits and replaces the TOML file atomically, preserving comments
+and unrelated settings. Environment overrides appear read-only. Restarting
+the core applies all saved changes.
 
 ### Lifecycle and controls
 

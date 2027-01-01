@@ -1,22 +1,29 @@
 """Windows tray and status controls for the existing headless core."""
 
+from pathlib import Path
 import subprocess
 import sys
 from time import monotonic
 
-from PySide6.QtCore import QObject, QRectF, QSize, QThread, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import (QEasingCurve, QObject, Property, QRect, QRectF, QSize,
+                            QThread, QTimer, Qt, QUrl, QVariantAnimation, Signal, Slot)
 from PySide6.QtGui import QPainter
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
                                QMenu, QMessageBox, QSystemTrayIcon, QToolButton,
                                QVBoxLayout)
 from pywintypes import error
 
+from somi.desktop_settings import DesktopSettings
 from somi.tray_theme import (CYAN, LAVENDER, LIME, MAGENTA, MENU_STYLE, PANEL_STYLE, SILVER,
-                             OrbitArt, control_icon, panel_surface, somi_icon)
+                             OrbitArt, TrayArtwork, control_icon, panel_surface, somi_icon)
 from somi.windows_ipc import InstanceActive, PipeServer, endpoint, request
 
 
 _CONNECTION_ERRORS = (OSError, ValueError, error)
+HOME_SIZE = 424
+SETTINGS_SIZE = 700
 _PHASES = {
     "starting": ("Starting core", LAVENDER),
     "waiting": ("Waiting for “Hey Somi”", CYAN),
@@ -120,55 +127,51 @@ class StatusPanel(QDialog):
         self._close_requested = close_requested
         self.setWindowTitle("Somi status")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedSize(420, 420)
+        self.setFixedSize(210, 210)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setStyleSheet(PANEL_STYLE)
 
         self.orbit = OrbitArt()
+        self.orbit.setFixedHeight(65)
         brand = QLabel("Somi", objectName="brand")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pill = QFrame(objectName="statusPill")
-        pill.setMinimumWidth(272)
+        pill.setFixedWidth(146)
         self.status = QLabel()
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status.setWordWrap(True)
         pill_layout = QHBoxLayout(pill)
-        pill_layout.setContentsMargins(12, 7, 12, 7)
+        pill_layout.setContentsMargins(7, 3, 7, 3)
         pill_layout.addWidget(self.status)
 
         self.pause = QToolButton()
         self.mute = QToolButton()
         self.quit = QToolButton()
-        self.feedback = QLabel(objectName="feedback")
-        self.feedback.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.feedback.setWordWrap(True)
-        self.feedback.setMaximumWidth(272)
-        self.feedback.hide()
         actions = QHBoxLayout()
-        actions.setSpacing(4)
+        actions.setSpacing(3)
         for button, glyph in ((self.pause, "microphone"), (self.mute, "speaker"), (self.quit, "power")):
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             button.setIcon(control_icon(glyph))
-            button.setIconSize(QSize(56, 56))
-            button.setMinimumWidth(108)
+            button.setIconSize(QSize(34, 34))
+            button.setFixedSize(44, 38)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             actions.addWidget(button, 1)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(44, 26, 44, 28)
+        layout.setContentsMargins(28, 12, 28, 12)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout.setSpacing(2)
         layout.addWidget(self.orbit)
         layout.addWidget(brand)
         layout.addWidget(pill, alignment=Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(self.feedback, alignment=Qt.AlignmentFlag.AlignHCenter)
-        layout.addSpacing(7)
+        layout.addSpacing(3)
         layout.addLayout(actions)
 
         self.dismiss = QToolButton(self, objectName="dismiss", text="×")
         self.dismiss.setAccessibleName("Close status panel")
         self.dismiss.setToolTip("Close status panel")
         self.dismiss.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.dismiss.setFixedSize(28, 28)
-        self.dismiss.move(289, 35)
+        self.dismiss.setFixedSize(19, 19)
+        self.dismiss.move(145, 18)
         self.dismiss.clicked.connect(self.close)
 
     def paintEvent(self, event):
@@ -202,6 +205,18 @@ class StatusPanel(QDialog):
 class TrayController(QObject):
     command = Signal(str)
     activate = Signal()
+    view_changed = Signal()
+    circleResizeProgress = Signal(float)
+
+    statusText = Property(str, lambda self: self._status_text, notify=view_changed)
+    accent = Property(str, lambda self: self._accent, notify=view_changed)
+    speechMuted = Property(bool, lambda self: bool(self._state and self._state["muted"]), notify=view_changed)
+    feedback = Property(str, lambda self: self._feedback, notify=view_changed)
+    listeningLabel = Property(str, lambda self: self._pause.text(), notify=view_changed)
+    muteLabel = Property(str, lambda self: self._mute.text(), notify=view_changed)
+    listeningEnabled = Property(bool, lambda self: self._pause.isEnabled(), notify=view_changed)
+    muteEnabled = Property(bool, lambda self: self._mute.isEnabled(), notify=view_changed)
+    quitEnabled = Property(bool, lambda self: self._quit.isEnabled(), notify=view_changed)
 
     def __init__(self, app):
         super().__init__(app)
@@ -212,38 +227,123 @@ class TrayController(QObject):
         self._feedback = "Connecting to core"
         self._accent = None
         self._icons = {accent: somi_icon(accent) for accent in {accent for _, accent in _PHASES.values()}}
-        self._panel = StatusPanel(self.quit)
+        self._panel = StatusPanel(self.quitSomi)
         self._panel.setWindowIcon(self._icons[CYAN])
         self._menu = QMenu(self._panel)
         self._menu.setStyleSheet(MENU_STYLE)
         self._status = self._menu.addAction("")
         self._status.setEnabled(False)
         self._menu.addSeparator()
-        self._menu.addAction("Open Somi", self.open_panel)
-        self._pause = self._menu.addAction("", self.toggle_listening)
-        self._mute = self._menu.addAction("", self.toggle_mute)
+        self._menu.addAction("Open Somi", self.open_window)
+        self._menu.addAction("Quick controls", self.open_panel)
+        self._pause = self._menu.addAction("", self.toggleListening)
+        self._mute = self._menu.addAction("", self.toggleMute)
         self._menu.addSeparator()
-        self._quit = self._menu.addAction("Quit Somi", self.quit)
+        self._quit = self._menu.addAction("Quit Somi", self.quitSomi)
         self._tray = QSystemTrayIcon(self)
         self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(self._tray_activated)
-        self._panel.pause.clicked.connect(self.toggle_listening)
-        self._panel.mute.clicked.connect(self.toggle_mute)
-        self._panel.quit.clicked.connect(self.quit)
-        self.activate.connect(self.open_panel, Qt.ConnectionType.QueuedConnection)
+        self._panel.pause.clicked.connect(self.toggleListening)
+        self._panel.mute.clicked.connect(self.toggleMute)
+        self._panel.quit.clicked.connect(self.quitSomi)
+        self.activate.connect(self.open_window, Qt.ConnectionType.QueuedConnection)
         self._app.aboutToQuit.connect(self._tray.hide)
         self._render()
+        self._engine = QQmlApplicationEngine(self)
+        self._engine.addImageProvider("tray", TrayArtwork())
+        self._preferences = DesktopSettings(self._engine)
+        self._engine.setInitialProperties({
+            "desktop": self, "preferences": self._preferences, "homeSize": HOME_SIZE,
+        })
+        self._engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("qml") / "Main.qml")))
+        roots = self._engine.rootObjects()
+        if not roots or not isinstance(roots[0], QQuickWindow):
+            raise RuntimeError("Couldn’t load the Somi desktop window.")
+        self._window = roots[0]
+        self._window.setIcon(self._icons[CYAN])
+        self._circle_animation = QVariantAnimation(self)
+        self._circle_animation.setDuration(240)
+        self._circle_animation.setStartValue(0.0)
+        self._circle_animation.setEndValue(1.0)
+        self._circle_animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._circle_animation.valueChanged.connect(self._animate_circle)
+        self._circle_animation.finished.connect(self._finish_circle_resize)
         self._tray.show()
+
+    @Slot()
+    def open_window(self):
+        if self._window.windowState() == Qt.WindowState.WindowMinimized:
+            self._window.showNormal()
+        else:
+            self._window.show()
+        self._window.raise_()
+        self._window.requestActivate()
 
     @Slot()
     def open_panel(self):
         self._panel.showNormal()
         self._panel.raise_()
         self._panel.activateWindow()
+        self._panel.setFocus()
 
     def _tray_activated(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
-            self.open_panel()
+            self.open_window()
+
+    @Slot(result=bool)
+    def trayAvailable(self):
+        return QSystemTrayIcon.isSystemTrayAvailable()
+
+    def _settings_limit(self):
+        area = self._window.screen().availableGeometry()
+        limit = min(area.width(), area.height())
+        return max(min(HOME_SIZE, limit), limit - 24)
+
+    @Slot(result=bool)
+    def canExpandSettings(self):
+        return self._settings_limit() > SETTINGS_SIZE
+
+    @Slot(bool, bool, bool)
+    def resizeForPage(self, settings_open, expanded, animated):
+        window = self._window
+        self._circle_animation.stop()
+        current = window.geometry()
+        available = window.screen().availableGeometry()
+        if settings_open:
+            fit = self._settings_limit()
+            diameter = fit if expanded else min(SETTINGS_SIZE, fit)
+        else:
+            diameter = HOME_SIZE
+
+        size = QSize(diameter, diameter)
+        geometry = QRect(current.topLeft(), size)
+        geometry.moveCenter(current.center())
+        x = max(available.left(), min(geometry.x(), available.right() + 1 - size.width()))
+        y = max(available.top(), min(geometry.y(), available.bottom() + 1 - size.height()))
+        self._circle_start = current
+        self._circle_target = QRect(x, y, diameter, diameter)
+        window.setMinimumSize(QSize(1, 1))
+        window.setMaximumSize(current.size().expandedTo(size))
+        if animated and self._circle_target != current:
+            self._circle_animation.start()
+        else:
+            self._finish_circle_resize()
+
+    def _animate_circle(self, fraction):
+        start, target = self._circle_start, self._circle_target
+        x = round(start.x() + (target.x() - start.x()) * fraction)
+        y = round(start.y() + (target.y() - start.y()) * fraction)
+        diameter = round(start.width() + (target.width() - start.width()) * fraction)
+        self._window.setGeometry(x, y, diameter, diameter)
+        animation = self._circle_animation
+        self.circleResizeProgress.emit(min(0.99, animation.currentTime() / animation.duration()))
+
+    def _finish_circle_resize(self):
+        size = self._circle_target.size()
+        self._window.setGeometry(self._circle_target)
+        self._window.setMinimumSize(size)
+        self._window.setMaximumSize(size)
+        self.circleResizeProgress.emit(1.0)
 
     @Slot(object, str)
     def update(self, state, feedback):
@@ -255,11 +355,11 @@ class TrayController(QObject):
             return
         if changed:
             self._render()
-        if not QSystemTrayIcon.isSystemTrayAvailable() and not self._panel.isVisible():
-            self.open_panel()
-        if previous and state and previous["instance"] == state["instance"]:
-            if state["activation"] > previous["activation"]:
-                self.open_panel()
+        tray_missing = not self.trayAvailable() and not self._window.isVisible()
+        activated = (previous and state and previous["instance"] == state["instance"]
+                     and state["activation"] > previous["activation"])
+        if tray_missing or activated:
+            self.open_window()
 
     @Slot(str, bool)
     def completed(self, op, success):
@@ -268,15 +368,18 @@ class TrayController(QObject):
             self._quitting = self._state["instance"]
         self._render()
 
-    def toggle_listening(self):
+    @Slot()
+    def toggleListening(self):
         op = "start" if self._state is None else "resume" if self._state["pause_requested"] else "pause"
         self._send(op)
 
-    def toggle_mute(self):
+    @Slot()
+    def toggleMute(self):
         if self._state is not None:
             self._send("unmute" if self._state["muted"] else "mute")
 
-    def quit(self):
+    @Slot()
+    def quitSomi(self):
         if self._state is not None:
             self._send("quit")
         elif self._can_quit():
@@ -314,13 +417,11 @@ class TrayController(QObject):
             self._accent = accent
             self._tray.setIcon(self._icons[accent])
             self._panel.orbit.set_accent(accent)
+        self._status_text = status
         self._tray.setToolTip(f"Somi · {status}" + (" · Speech muted" if muted else ""))
         self._status.setText(status + (" · Speech muted" if muted else ""))
         self._panel.status.setText(status + (" · Speech muted" if muted else ""))
-        self._panel.feedback.setText(self._feedback)
-        show_feedback = bool(self._feedback and self._feedback != status)
-        self._panel.orbit.setFixedHeight(116 if show_feedback else 146)
-        self._panel.feedback.setVisible(show_feedback)
+        self._panel.status.setToolTip(self._feedback if self._feedback != status else "")
         for buttons, label, enabled in (
             ((self._pause, self._panel.pause), pause, bool(ready)),
             ((self._mute, self._panel.mute), mute, bool(ready and state)),
@@ -329,6 +430,10 @@ class TrayController(QObject):
             for button in buttons:
                 button.setText(label)
                 button.setEnabled(enabled)
+                if isinstance(button, QToolButton):
+                    button.setToolTip(label)
+                    button.setAccessibleName(label)
+        self.view_changed.emit()
 
 
 def run_tray():
@@ -342,7 +447,8 @@ def run_tray():
     def activate(message):
         if message != {"op": "activate"}:
             raise ValueError("Invalid desktop command.")
-        controller.activate.emit()
+        if controller is not None:
+            controller.activate.emit()
         return {"ok": True}
 
     try:
@@ -355,17 +461,21 @@ def run_tray():
         QMessageBox.critical(None, "Somi", "Couldn’t contact the local Somi tray.")
         return 1
 
-    controller = TrayController(app)
-    thread = QThread(app)
-    client = CoreClient()
-    client.moveToThread(thread)
-    thread.started.connect(client.start)
-    thread.finished.connect(client.deleteLater)
-    controller.command.connect(client.send)
-    client.updated.connect(controller.update)
-    client.completed.connect(controller.completed)
     with server:
-        controller.open_panel()
+        try:
+            controller = TrayController(app)
+        except RuntimeError as exc:
+            QMessageBox.critical(None, "Somi", str(exc))
+            return 1
+        thread = QThread(app)
+        client = CoreClient()
+        client.moveToThread(thread)
+        thread.started.connect(client.start)
+        thread.finished.connect(client.deleteLater)
+        controller.command.connect(client.send)
+        client.updated.connect(controller.update)
+        client.completed.connect(controller.completed)
+        controller.open_window()
         thread.start()
         try:
             return app.exec()

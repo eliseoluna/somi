@@ -1,6 +1,9 @@
 import importlib.util
 import os
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -16,14 +19,18 @@ class TrayTests(unittest.TestCase):
         from somi import tray
 
         cls.tray = tray
-        with patch.dict(os.environ, {"QT_QPA_PLATFORM": "offscreen"}):
+        with patch.dict(os.environ, {"QT_QPA_PLATFORM": os.getenv("QT_QPA_PLATFORM", "offscreen")}):
             cls.app = QApplication.instance() or QApplication([])
         cls.app.setQuitOnLastWindowClosed(False)
 
     def setUp(self):
         self.control = Lifecycle()
         self.control.phase("waiting")
+        folder = self.enterContext(TemporaryDirectory())
+        self.config = Path(folder) / "config.toml"
+        self.enterContext(patch.dict(os.environ, {"SOMI_CONFIG": str(self.config)}))
         self.view = self.tray.TrayController(self.app)
+        self.addCleanup(self.view._window.hide)
         self.addCleanup(self.view._panel.hide)
         self.addCleanup(self.view._tray.hide)
         self.addCleanup(self.view.deleteLater)
@@ -75,22 +82,136 @@ class TrayTests(unittest.TestCase):
 
     def test_activation_event_opens_somi(self):
         self.show_state()
-        with patch.object(self.view, "open_panel") as opened, patch.object(
+        with patch.object(self.view, "open_window") as opened, patch.object(
             self.tray.QSystemTrayIcon, "isSystemTrayAvailable", return_value=True
         ):
             self.show_state("activate")
         opened.assert_called_once_with()
 
-    def test_open_somi_menu_action_reopens_the_status_panel(self):
+    def test_main_window_closes_to_tray_and_reopens_in_place(self):
         self.show_state()
-        self.view._panel.hide()
+        window = self.view._window
+        self.view.open_window()
+        with patch.object(self.tray.QSystemTrayIcon, "isSystemTrayAvailable", return_value=True):
+            self.assertTrue(window.close())
+        self.assertFalse(window.isVisible())
+        self.assertEqual(self.commands, [])
         action = next(action for action in self.view._menu.actions() if action.text() == "Open Somi")
         action.trigger()
-        self.assertTrue(self.view._panel.isVisible())
+        self.assertTrue(window.isVisible())
+        self.assertIs(self.view._window, window)
+
+    def test_main_window_stays_accessible_without_tray(self):
+        with patch.object(self.tray.QSystemTrayIcon, "isSystemTrayAvailable", return_value=False):
+            self.show_state()
+            window = self.view._window
+            self.assertTrue(window.isVisible())
+            self.qml_click(self.qml_item("settingsTab"))
+            self.assertTrue(window.property("changingPage"))
+            self.assertFalse(window.close())
+            self.assertTrue(window.isVisible())
+            self.assertFalse(window.property("changingPage"))
+            self.assertEqual(self.commands, [])
+            self.qml_click(self.qml_item("quitButton"))
+            self.assertEqual(self.commands, ["quit"])
+
+    def qml_item(self, name):
+        from PySide6.QtQuick import QQuickItem
+
+        items = [self.view._window.contentItem()]
+        while items:
+            item = items.pop()
+            if item.objectName() == name:
+                return item
+            items.extend(item.childItems())
+        self.fail(f"Missing QML item {name}")
+
+    def qml_click(self, button):
+        from PySide6.QtCore import QMetaObject
+
+        self.assertTrue(QMetaObject.invokeMethod(button, "click"))
+
+    def resize_frames(self, button_name):
+        from PySide6.QtCore import QEventLoop, QTimer
+
+        loop = QEventLoop()
+        deadline = QTimer()
+        deadline.setSingleShot(True)
+        deadline.timeout.connect(loop.quit)
+        frames = []
+
+        def sample(progress):
+            frames.append((progress, self.view._window.size()))
+            if progress == 1.0:
+                loop.quit()
+
+        self.view.circleResizeProgress.connect(sample)
+        try:
+            self.qml_click(self.qml_item(button_name))
+            if not frames or frames[-1][0] != 1.0:
+                deadline.start(2000)
+                loop.exec()
+        finally:
+            deadline.stop()
+            self.view.circleResizeProgress.disconnect(sample)
+        self.assertTrue(frames and frames[-1][0] == 1.0)
+        self.assertTrue(all(size.width() == size.height() for _, size in frames))
+        return [size.width() for _, size in frames]
+
+    def test_main_window_controls_use_confirmed_core_state(self):
+        self.show_state()
+        button = self.qml_item("listeningButton")
+        self.assertEqual(button.property("text"), "Pause listening")
+        self.qml_click(button)
+        self.assertEqual(self.commands, ["pause"])
+        self.assertFalse(button.isEnabled())
+        self.show_state("pause")
+        self.view.completed("pause", True)
+        self.assertEqual(button.property("text"), "Resume listening")
+        self.assertTrue(button.isEnabled())
+
+    def test_qml_settings_edit_save_and_reload(self):
+        from PySide6.QtCore import QMetaObject
+
+        self.qml_click(self.qml_item("settingsTab"))
+        entry = self.qml_item("stt.language")
+        entry.setProperty("text", "auto")
+        self.assertTrue(QMetaObject.invokeMethod(entry, "textEdited"))
+        save = self.qml_item("saveSettingsButton")
+        self.assertTrue(save.isEnabled())
+        self.qml_click(save)
+        self.assertEqual(tomllib.loads(self.config.read_text(encoding="utf-8")), {"stt": {"language": "auto"}})
+        self.config.write_text('[stt]\nlanguage = "en"\n', encoding="utf-8")
+        self.qml_click(self.qml_item("reloadSettingsButton"))
+        self.assertEqual(entry.property("text"), "en")
+
+    def test_main_window_switches_between_two_circle_sizes(self):
+        window = self.view._window
+        self.view.open_window()
+        home_size = window.size()
+        self.assertEqual(home_size.width(), home_size.height())
+        self.assertEqual(window.minimumSize(), window.maximumSize())
+        growing = self.resize_frames("settingsTab")
+        settings_size = window.size()
+        self.assertTrue(any(home_size.width() < width < settings_size.width() for width in growing))
+        self.assertEqual(settings_size.width(), settings_size.height())
+        self.assertEqual(window.minimumSize(), window.maximumSize())
+        if self.qml_item("resizeCircleButton").isVisible():
+            self.resize_frames("resizeCircleButton")
+            self.assertGreater(window.width(), settings_size.width())
+            self.assertEqual(window.width(), window.height())
+            self.resize_frames("resizeCircleButton")
+            self.assertEqual(window.size(), settings_size)
+        shrinking = self.resize_frames("homeTab")
+        self.assertTrue(any(home_size.width() < width < settings_size.width() for width in shrinking))
+        self.assertEqual(window.size(), home_size)
+        self.resize_frames("settingsTab")
+        self.assertEqual(window.size(), settings_size)
 
     def test_panel_renders_as_a_circle_with_transparent_corners(self):
         self.show_state()
         image = self.view._panel.grab().toImage()
+        self.assertEqual(self.view._panel.width(), 210)
         self.assertEqual(image.width(), image.height())
         last = image.width() - 1
         for x, y in ((0, 0), (0, last), (last, 0), (last, last)):

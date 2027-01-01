@@ -2,6 +2,7 @@
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
+from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtWidgets import QWidget
 
 
@@ -110,48 +111,54 @@ class OrbitArt(QWidget):
         painter.translate((self.width() - 340 * scale) / 2, (self.height() - 158 * scale) / 2)
         painter.scale(scale, scale)
 
-        painter.save()
-        painter.translate(170, 79)
-        painter.scale(1, .54)
-        halo = _gradient(QRadialGradient(QPointF(0, 0), 145), (
-            (0, "#b5f6ffff"), (.42, "#a0a1eefc"), (.69, "#5fbca4fc"), (1, "#00d7d9ff"),
-        ))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(halo)
-        painter.drawEllipse(QPointF(0, 0), 145, 145)
-        painter.restore()
-
-        # Tilt the ring around the orb and keep the front arc in its own pass.
-        painter.save()
-        painter.translate(170, 83)
-        painter.rotate(-16)
-        ring = QRectF(-117, -39, 234, 78)
-        painter.setPen(QPen(QColor("#7596c0"), 2))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawEllipse(ring)
-        painter.setPen(QPen(QColor("#d9ffffff"), 1.5))
-        painter.drawEllipse(ring.adjusted(5, 4, -5, -4))
-        painter.restore()
-
-        _bubble(painter, 73, 49, 20, "#acb0d2fa")
-        _bubble(painter, 250, 46, 28, "#a5d8b9fa")
-        _bubble(painter, 284, 99, 12, "#b29be8ff")
-        _bubble(painter, 92, 126, 12, "#accbbbff")
-        _bubble(painter, 233, 128, 7, "#b2efc5ff")
-
-        painter.save()
-        painter.translate(111, 23)
-        painter.scale(118 / 64, 118 / 64)
-        _orb(painter, self._accent)
-        painter.restore()
-
-        painter.translate(170, 83)
-        painter.rotate(-16)
-        painter.setPen(QPen(QColor("#e8ffffff"), 2.2))
-        painter.drawArc(ring, 190 * 16, 138 * 16)
-        painter.setPen(QPen(QColor("#9aa9cc"), 1.25))
-        painter.drawArc(ring.adjusted(3, 3, -3, -3), 194 * 16, 127 * 16)
+        _paint_orbit(painter, self._accent)
         painter.end()
+
+
+def _paint_orbit(painter, accent):
+    painter.save()
+    painter.translate(170, 79)
+    painter.scale(1, .54)
+    halo = _gradient(QRadialGradient(QPointF(0, 0), 145), (
+        (0, "#b5f6ffff"), (.42, "#a0a1eefc"), (.69, "#5fbca4fc"), (1, "#00d7d9ff"),
+    ))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(halo)
+    painter.drawEllipse(QPointF(0, 0), 145, 145)
+    painter.restore()
+
+    # Tilt the ring around the orb and keep the front arc in its own pass.
+    painter.save()
+    painter.translate(170, 83)
+    painter.rotate(-16)
+    ring = QRectF(-117, -39, 234, 78)
+    painter.setPen(QPen(QColor("#7596c0"), 2))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawEllipse(ring)
+    painter.setPen(QPen(QColor("#d9ffffff"), 1.5))
+    painter.drawEllipse(ring.adjusted(5, 4, -5, -4))
+    painter.restore()
+
+    _bubble(painter, 73, 49, 20, "#acb0d2fa")
+    _bubble(painter, 250, 46, 28, "#a5d8b9fa")
+    _bubble(painter, 284, 99, 12, "#b29be8ff")
+    _bubble(painter, 92, 126, 12, "#accbbbff")
+    _bubble(painter, 233, 128, 7, "#b2efc5ff")
+
+    painter.save()
+    painter.translate(111, 23)
+    painter.scale(118 / 64, 118 / 64)
+    _orb(painter, accent)
+    painter.restore()
+
+    painter.save()
+    painter.translate(170, 83)
+    painter.rotate(-16)
+    painter.setPen(QPen(QColor("#e8ffffff"), 2.2))
+    painter.drawArc(ring, 190 * 16, 138 * 16)
+    painter.setPen(QPen(QColor("#9aa9cc"), 1.25))
+    painter.drawArc(ring.adjusted(3, 3, -3, -3), 194 * 16, 127 * 16)
+    painter.restore()
 
 
 def control_icon(kind):
@@ -189,30 +196,58 @@ def control_icon(kind):
     return icon
 
 
+class TrayArtwork(QQuickImageProvider):
+    """Render the tray's artwork at the size requested by the desktop window."""
+
+    def __init__(self):
+        super().__init__(QQuickImageProvider.ImageType.Pixmap)
+
+    def requestPixmap(self, image_id, size, requested_size):
+        kind, _, variant = image_id.partition("/")
+        if kind == "control":
+            pixmap = control_icon(variant).pixmap(requested_size)
+        else:
+            pixmap = QPixmap(requested_size)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            width, height = pixmap.width(), pixmap.height()
+            if kind == "orbit":
+                painter.scale(width / 340, height / 158)
+                _paint_orbit(painter, "#" + variant)
+            elif kind == "pearl":
+                panel_surface(painter, QRectF(1, 1, width - 2, height - 2))
+            elif kind == "bubble":
+                _bubble(painter, width / 2, height / 2, min(width, height) / 2 - 1, "#" + variant)
+            painter.end()
+        size.setWidth(pixmap.width())
+        size.setHeight(pixmap.height())
+        return pixmap
+
+
 PANEL_STYLE = """
 QDialog {
     background: transparent;
     color: #22243f;
     font-family: "Segoe UI";
-    font-size: 10pt;
+    font-size: 8pt;
 }
-QLabel#brand { color: #252947; font-size: 27pt; font-weight: 800; font-style: italic; }
+QLabel#brand { color: #252947; font-size: 15pt; font-weight: 800; font-style: italic; }
 QFrame#statusPill {
     border: 1px solid #a9bbd5;
-    border-radius: 15px;
+    border-radius: 12px;
     background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #f9feff, stop:1 #d9e9fb);
 }
 QFrame#statusPill QLabel {
     color: #273456;
     font-weight: 600;
 }
-QLabel#feedback { color: #3e4262; }
 QToolButton {
     background: transparent;
     color: #252947;
     border: 1px solid transparent;
-    border-radius: 22px;
-    padding: 4px 3px 7px;
+    border-radius: 19px;
+    padding: 3px 2px 5px;
     font-weight: 600;
 }
 QToolButton:hover { background: #79ffffff; border-color: #a6bdd8; }
@@ -222,8 +257,8 @@ QToolButton:disabled { color: #595f7b; }
 QToolButton#dismiss {
     background: #c5f8fcff;
     border: 1px solid #a2b6d0;
-    border-radius: 14px;
-    font-size: 15pt;
+    border-radius: 9px;
+    font-size: 11pt;
     padding: 0;
 }
 QToolButton#dismiss:hover { background: #ffffff; }

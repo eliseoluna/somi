@@ -107,7 +107,7 @@ Every feature uses the same Somi core and one tray icon.
   Verify a second launch cannot duplicate microphone capture or reminders.
 - [x] 3.4B. Build the Windows tray with PySide6. Show status, open Somi,
   pause listening, mute speech and quit. Measure startup and idle memory.
-- [ ] 3.4C. Build the main window and settings with Qt Quick and QML. Verify
+- [x] 3.4C. Build the main window and settings with Qt Quick and QML. Verify
   close-to-tray, reopening and access when the tray is unavailable.
 - [ ] 3.4D. Add conversation, memory and opt-in developer views.
 - [ ] 3.4E. Add calendar, reminder and weather management within Somi.

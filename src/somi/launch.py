@@ -159,7 +159,7 @@ def main() -> None:
                        help="Manage read-only Google Calendar access on Windows and exit")
     group.add_argument("--core", choices=COMMANDS,
                        help="Send a local command to the running Windows core")
-    group.add_argument("--tray", action="store_true", help="Open the Windows system tray")
+    group.add_argument("--tray", action="store_true", help="Open the Windows desktop and system tray")
     group.add_argument("--background-core", action="store_true", help=argparse.SUPPRESS)
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
