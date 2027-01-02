@@ -118,6 +118,10 @@ Every feature uses the same Somi core and one tray icon.
 
 ### Routing and local actions
 
+- [x] Add opt-in, cited public web lookups for explicit searches and named
+  subjects with a U.S. city and state. Support selectable DeepSeek, DuckDuckGo
+  (DDGS), and Brave Answers backends, plus a user-confirmed browser fallback.
+  Keep search turns separate from chat history.
 - [ ] 3.3.7. Benchmark optional semantic routing against shortcuts and DeepSeek.
   Compare a small local classifier, embeddings, Jev and OpenJEV on synthetic
   utterances. Measure errors, latency, memory, CPU/GPU use, privacy and cost

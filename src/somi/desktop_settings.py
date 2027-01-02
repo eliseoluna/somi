@@ -18,6 +18,15 @@ def field(key, label, kind="text", *, options=(), minimum=0, maximum=0, help_tex
 
 
 SECTIONS = [
+    {"title": "Web search", "fields": [
+        field("web_search.enabled", "Enable public web lookups", "bool",
+              help_text="Web lookup sends the current search online."),
+        field("web_search.backend", "Web search backend", "choice", options=("auto", "deepseek", "ddgs", "brave"),
+              help_text="Auto prefers DeepSeek when available, then tries DuckDuckGo. DDGS works with local and API models."),
+        field("web_search.browser_engine", "Browser fallback search engine", "choice",
+              options=("google", "duckduckgo", "bing"),
+              help_text="Opens your default browser only when you ask or click Open in browser."),
+    ]},
     {"title": "Home tool pins", "fields": [
         field("desktop.left_pin", "Left pin", "choice", options=("none", "calendar", "reminders", "weather")),
         field("desktop.right_pin", "Right pin", "choice", options=("none", "calendar", "reminders", "weather")),

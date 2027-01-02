@@ -58,6 +58,24 @@ ColumnLayout {
             Reading { text: exchange.turn.question }
             Note { text: "Somi"; font.weight: Font.DemiBold; Layout.topMargin: 5 }
             Reading { text: exchange.turn.answer }
+            Repeater {
+                model: exchange.turn.sources || []
+                delegate: SectionPill {
+                    required property string modelData
+                    objectName: "webSourceButton"
+                    Layout.alignment: Qt.AlignLeft
+                    text: modelData.split("/")[2].slice(0, 48)
+                    Accessible.name: "Open source on " + modelData.split("/")[2]
+                    onClicked: Qt.openUrlExternally(modelData)
+                }
+            }
+            SectionPill {
+                objectName: exchange.turn.browserUrl ? "openWebLookupInBrowser" : ""
+                Layout.alignment: Qt.AlignLeft
+                visible: !!exchange.turn.browserUrl
+                text: "Open in browser"
+                onClicked: Qt.openUrlExternally(exchange.turn.browserUrl)
+            }
         }
     }
 

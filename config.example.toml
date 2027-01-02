@@ -5,6 +5,12 @@
 # An absolute XDG_CONFIG_HOME replaces ~/.config. SOMI_CONFIG overrides the file path.
 # Copy only the sections you need. Missing settings use the defaults in settings.py.
 
+[web_search]
+# Opt in to public web lookups. Uses your existing DeepSeek key when configured.
+enabled = false
+backend = "auto"       # auto | deepseek | ddgs | brave
+browser_engine = "google"  # google | duckduckgo | bing
+
 [desktop]
 # Home shortcuts. Choose calendar, reminders, weather, or none.
 left_pin = "calendar"

@@ -14,6 +14,7 @@ from somi.archive import Archive
 from somi.facts import select_facts
 from somi.lifecycle import COMMANDS, Lifecycle
 from somi.preferences import style_prompt
+from somi.tools.web_search import TARGET as WEB_SEARCH_TARGET
 from somi.tools.weather import Weather
 
 WINDOWS = sys.platform == "win32"
@@ -165,13 +166,16 @@ def main() -> None:
     group.add_argument("--background-core", action="store_true", help=argparse.SUPPRESS)
     group.add_argument("--set-key", action="store_true", help="Save or replace the DeepSeek key")
     group.add_argument("--forget-key", action="store_true", help="Delete Somi's saved DeepSeek key")
+    group.add_argument("--set-search-key", action="store_true", help="Save a Brave Answers key")
+    group.add_argument("--forget-search-key", action="store_true", help="Delete the saved Brave Answers key")
     group.add_argument("--clear-history", action="store_true", help="Delete saved conversations and exit")
     group.add_argument("--recall-history", action="store_true",
                        help="Include up to five saved exchanges in requests to the configured provider")
     parser.add_argument("--fact", action="append", default=[], metavar="KEY",
                         help="Share a facts.toml entry with the provider this session (up to three)")
     args = parser.parse_args()
-    if args.fact and (args.set_key or args.forget_key or args.clear_history or args.calendar
+    if args.fact and (args.set_key or args.forget_key or args.set_search_key or args.forget_search_key
+                      or args.clear_history or args.calendar
                       or args.core or args.tray or args.background_core):
         parser.error("--fact can only be used when starting a conversation.")
     if args.tray:
@@ -201,6 +205,19 @@ def main() -> None:
             else:
                 credentials.forget()
                 print("Somi has no saved DeepSeek key.")
+            return
+        if args.set_search_key or args.forget_search_key:
+            if not WINDOWS:
+                parser.error("On Linux, supply the Brave Answers key with SOMI_WEB_SEARCH_API_KEY.")
+            if args.set_search_key:
+                key = getpass("Brave Answers API key (hidden, Windows Credential Manager): ").strip()
+                if not key:
+                    raise SystemExit("No API key entered. Nothing changed.")
+                credentials.save(key, target=WEB_SEARCH_TARGET)
+                print("Saved the Brave Answers key.")
+            else:
+                credentials.forget(target=WEB_SEARCH_TARGET)
+                print("Somi has no saved Brave Answers key.")
             return
         path = settings.config_dir() / "history.sqlite3"
         if args.clear_history:

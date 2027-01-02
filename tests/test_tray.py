@@ -216,7 +216,8 @@ class TrayTests(unittest.TestCase):
         self.config.write_text("[history]\nretention_days = 7\n", encoding="utf-8")
         (root / "facts.toml").write_text('example = "synthetic fact"\n', encoding="utf-8")
         Archive(root / "history.sqlite3", 7).append("saved question", "saved answer", int(time()))
-        self.control.record_conversation("live question", "<b>literal response</b>")
+        self.control.record_conversation("live question", "<b>literal response</b>",
+                                         sources=("https://example.org/about",))
         self.control.record_timings({"elapsed_ms": 65})
         client = self.tray.CoreClient()
         model = self.view.activity
@@ -230,6 +231,13 @@ class TrayTests(unittest.TestCase):
             self.view.open_window()
             self.resize_frames("activityTab")
             self.assertEqual(model.conversation[0]["answer"], "<b>literal response</b>")
+            self.assertEqual(self.qml_item("webSourceButton").property("text"), "example.org")
+            browser_url = "https://www.google.com/search?q=example"
+            self.control.record_conversation("look up example", "Open the results?", browser_url=browser_url)
+            client.poll()
+            self.app.processEvents()
+            self.assertEqual(model.conversation[0]["browserUrl"], browser_url)
+            self.assertTrue(self.qml_item("openWebLookupInBrowser").isVisible())
             self.qml_click(self.qml_item("memoryTab"))
             self.assertEqual(model.conversation, [])
             self.assertEqual(model.savedTurns[0]["question"], "saved question")

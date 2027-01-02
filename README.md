@@ -116,6 +116,47 @@ openWakeWord feature files and load Whisper small. Whisper uses its own cache.
 
 If setup reports a checksum mismatch, inspect the named file. Move it aside before rerunning setup if you want a fresh copy. Rerun setup after rebuilding the virtual environment to reinstall the wake models.
 
+### Optional public web lookups
+
+In **Settings → Web search**, enable public web lookups, choose a search backend,
+and save. For terminal-only use, configure `[web_search]` in `config.toml` with
+`enabled = true` and the corresponding `backend` value.
+
+| Backend | Behavior |
+| --- | --- |
+| **Auto** (`auto`) | Tries built-in DeepSeek search with the official DeepSeek API, then uses DuckDuckGo if needed. Other model backends start with DuckDuckGo. |
+| **DuckDuckGo (DDGS)** (`ddgs`) | Searches DuckDuckGo with no search API key and summarizes results using your configured model. You can select it with any local or API model, including DeepSeek. |
+| **DeepSeek** (`deepseek`) | Uses built-in search and your existing key with the official DeepSeek API. |
+| **Brave Answers** (`brave`) | Uses a separate Brave Answers API key. |
+
+Say “Look up the Huntsville public library” or “Tell me a little about
+the science museum in Huntsville, Alabama.” Somi can combine spelled letters
+such as C-O-N-N-E-X when searching. **Activity → Conversation** shows clickable
+source links for a sourced answer.
+During the same voice conversation, you can follow up with a question like
+“Where are their offices?” and Somi will search using the previous lookup’s
+subject. If the listening window closes, wake Somi again within 90 seconds
+of the last lookup to continue. An unrelated request or a stop command clears
+the subject.
+
+If Somi can’t give a sourced answer, say “open in my browser” when prompted
+or click **Open in browser** in Activity. Somi opens your system’s default
+browser and uses the separate **Browser search engine** setting. It defaults
+to Google and also offers DuckDuckGo and Bing. Set `browser_engine` in
+`config.toml` for terminal-only use.
+
+Only the lookup query goes to the search provider. With DDGS, Somi sends the
+query and a few result excerpts to the configured model for summarization.
+That step runs on your machine with a local model or goes to your API provider
+with an API model. Chat history and remembered facts stay out of search.
+Somi keeps the reply and links in the current Activity session.
+
+If selecting Brave Answers, supply a key with
+[Brave Answers access](https://api-dashboard.search.brave.com/documentation/services/answers).
+On Windows, `.\Run-Somi.cmd --set-search-key` saves it at a hidden prompt
+and `.\Run-Somi.cmd --forget-search-key` removes it. You can also supply
+`SOMI_WEB_SEARCH_API_KEY` in the environment. Provider usage can incur charges.
+
 ### Google Calendar on Windows
 
 Calendar access is optional. Somi reads one Google account's primary calendar

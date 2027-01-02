@@ -149,9 +149,23 @@ vertical temperature charts, and destination-local dates and times.
 
 ## Next session
 
+Public web lookup was added after 3.4E. Enable it in **Settings → Web search**.
+Auto tries native search on the official DeepSeek API, then DDGS if needed.
+DDGS is also directly selectable with any model. Brave Answers remains a
+separate keyed option. The keyless worker returns up to five DuckDuckGo
+excerpts for the configured model to summarize. Source links stay in current
+Activity. When lookup fails, voice confirmation or the Activity button opens
+the system default browser using the selected search engine (Google by default).
+Offline fixtures cover the routes, citations, and confirmation. A live public
+library query returned five usable DuckDuckGo results from the isolated worker.
+Live model summarization, native DeepSeek and Brave were not exercised.
+Direct and indirect follow-up questions reuse the last public lookup subject.
+It stays in memory across wake activations for 90 seconds after the last lookup.
+An unrelated request, stop command, or cancellation clears it.
+
 Begin **3.4F** with calendar creation and editing, separate write
 authorization and confirmed previews.
 
-The baseline is **389 desktop tests and 5 server tests**. See
+The baseline is **402 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.

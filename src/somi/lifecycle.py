@@ -56,8 +56,20 @@ class Lifecycle:
         with self._changed:
             self._reminders = reminders
 
-    def record_conversation(self, question, answer):
-        turn = {"question": _excerpt(question, 430), "answer": _excerpt(answer, 1070)}
+    def record_conversation(self, question, answer, *, sources=(), browser_url=""):
+        answer_budget = 1070
+        turn = {"question": _excerpt(question, 430)}
+        links = []
+        for url in sources:
+            if len(json.dumps([*links, url])) <= 490:
+                links.append(url)
+        if links:
+            turn["sources"] = links
+            answer_budget -= len(json.dumps(links)) + 12
+        if browser_url and len(json.dumps(browser_url)) + 16 <= answer_budget - 100:
+            turn["browserUrl"] = browser_url
+            answer_budget -= len(json.dumps(browser_url)) + 16
+        turn["answer"] = _excerpt(answer, answer_budget)
         with self._changed:
             if not self._stopping and not self._cancelled:
                 self._conversation.appendleft(turn)
