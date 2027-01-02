@@ -251,10 +251,12 @@ class TrayTests(unittest.TestCase):
         tools = self.view.tools
         tools.requested.connect(worker.run)
         worker.completed.connect(tools.update)
+        self.view._preferences.edit("desktop.left_pin", "reminders")
+        self.view._preferences.save()
         self.show_state()
         self.view.open_window()
-        self.resize_frames("toolsTab")
-        self.qml_click(self.qml_item("remindersTab"))
+        self.resize_frames("leftToolPin")
+        self.assertEqual(tools.section, "reminders")
         self.qml_click(self.qml_item("selectTimerButton"))
         self.qml_item("reminderWhen").setProperty("text", "10 minutes")
         self.qml_click(self.qml_item("addReminderButton"))
@@ -274,6 +276,30 @@ class TrayTests(unittest.TestCase):
         for x, y in ((0, 0), (0, last), (last, 0), (last, last)):
             self.assertEqual(image.pixelColor(x, y).alpha(), 0)
         self.assertEqual(image.pixelColor(last // 2, last // 2).alpha(), 255)
+
+    def test_quick_controls_orbit_runs_only_while_visible(self):
+        from PySide6.QtTest import QTest
+
+        self.show_state()
+        orbit = self.view._panel.orbit
+        self.assertIsNone(orbit.rootObject())
+        self.view.open_panel()
+        art = orbit.rootObject()
+        self.assertTrue(art.property("running"))
+        initial = art.property("phase")
+        QTest.qWait(120)
+        self.assertGreater(art.property("phase"), initial)
+        surface = orbit.grabFramebuffer()
+        self.assertEqual(surface.pixelColor(1, 1).alpha(), 0)
+        self.assertEqual(surface.pixelColor(surface.width() // 2, 1).alpha(), 255)
+        self.control.phase("speaking")
+        self.show_state()
+        self.assertEqual(art.property("accent"), self.view.accent)
+        self.view._panel.hide()
+        self.assertFalse(art.property("running"))
+        stopped = art.property("phase")
+        QTest.qWait(80)
+        self.assertEqual(art.property("phase"), stopped)
 
     def test_dismiss_hides_to_tray_and_requests_quit_when_tray_is_unavailable(self):
         self.show_state()

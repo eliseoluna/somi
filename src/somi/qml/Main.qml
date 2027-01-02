@@ -30,6 +30,8 @@ ApplicationWindow {
     property bool closeBlocked: false
     property string page: "home"
     readonly property bool compact: page === "home"
+    readonly property int rimMargin: compact ? 22 : 15
+    readonly property real sheetWidth: width * 0.70
     property bool expanded: false
     property bool changingPage: false
     property string nextPage: "home"
@@ -45,6 +47,13 @@ ApplicationWindow {
         nextPage = target
         changingPage = true
         fadePage.start()
+    }
+
+    function openPinnedTool(section) {
+        if (["calendar", "reminders", "weather"].includes(section)) {
+            tools.selectSection(section)
+            openPage("tools")
+        }
     }
 
     function settlePage(target) {
@@ -152,6 +161,7 @@ ApplicationWindow {
     component ChromeButton: Basic.Button {
         id: button
         property bool primary: false
+        property bool rimmed: false
         hoverEnabled: true
         padding: 12
         font.weight: button.primary ? Font.DemiBold : Font.Medium
@@ -162,18 +172,37 @@ ApplicationWindow {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
-        background: GlassPill {
+        background: Item {
             implicitWidth: 108
             implicitHeight: 42
-            focused: button.activeFocus
-            tint: {
-                if (!button.enabled)
-                    return "#e5e8f4"
-                if (button.down)
-                    return "#a6a8e3"
-                if (button.primary)
-                    return "#c7b5fb"
-                return button.hovered ? "#b8eafa" : "#dce7fa"
+            Rectangle {
+                anchors.fill: parent
+                visible: button.rimmed
+                radius: height / 2
+                border.color: button.activeFocus ? "#574fa2" : "#7b8caa"
+                border.width: button.activeFocus ? 2 : 1
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#8798b6" }
+                    GradientStop { position: .16; color: "#e9f4ff" }
+                    GradientStop { position: .38; color: "#b0bfd8" }
+                    GradientStop { position: .62; color: "#8494b6" }
+                    GradientStop { position: .86; color: "#f9fbff" }
+                    GradientStop { position: 1; color: "#8b9aba" }
+                }
+            }
+            GlassPill {
+                anchors.fill: parent
+                anchors.margins: button.rimmed ? Math.max(3, Math.round(button.height * .11)) : 0
+                focused: button.activeFocus && !button.rimmed
+                tint: {
+                    if (!button.enabled)
+                        return "#e5e8f4"
+                    if (button.down)
+                        return "#a6a8e3"
+                    if (button.primary)
+                        return "#c7b5fb"
+                    return button.hovered ? "#b8eafa" : "#dce7fa"
+                }
             }
         }
     }
@@ -181,6 +210,7 @@ ApplicationWindow {
     component OrbitButton: Basic.Button {
         id: action
         required property string glyph
+        property int iconSize: 56
         hoverEnabled: true
         implicitWidth: 94
         implicitHeight: 76
@@ -196,8 +226,8 @@ ApplicationWindow {
             spacing: 2
             Image {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 56
-                Layout.preferredHeight: 56
+                Layout.preferredWidth: action.iconSize
+                Layout.preferredHeight: action.iconSize
                 sourceSize.width: 112
                 sourceSize.height: 112
                 source: "image://tray/control/" + action.glyph
@@ -228,16 +258,21 @@ ApplicationWindow {
         height: width
         padding: 0
         font.pixelSize: 17
+        rimmed: true
         Accessible.name: description
         ToolTip.visible: hovered
         ToolTip.delay: 700
         ToolTip.text: description
     }
 
-    background: Image {
-        sourceSize.width: 1400
-        sourceSize.height: 1400
-        source: "image://tray/pearl"
+    background: Item {
+        Image {
+            anchors.fill: parent
+            anchors.margins: window.rimMargin
+            sourceSize.width: 1400
+            sourceSize.height: 1400
+            source: "image://tray/pearl"
+        }
     }
 
     Shortcut {
@@ -267,7 +302,7 @@ ApplicationWindow {
 
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: window.compact ? 57 : Math.max(52, parent.height * 0.078)
+            y: window.compact ? 70 : Math.max(52, parent.height * 0.078)
             text: "Somi"
             color: window.ink
             font.pixelSize: 34
@@ -278,11 +313,12 @@ ApplicationWindow {
         ChromeButton {
             id: homeTab
             objectName: "homeTab"
-            x: window.compact ? 59 : activityTab.x - width - 8
-            y: window.compact ? 81 : activityTab.y
+            x: window.compact ? parent.width * .202 - width / 2 : activityTab.x - width - 8
+            y: window.compact ? parent.height * .194 - height / 2 : activityTab.y
             width: 77
             height: 34
             rotation: window.compact ? -42 : 0
+            rimmed: window.compact
             padding: 0
             text: "Home"
             primary: window.compact
@@ -294,11 +330,12 @@ ApplicationWindow {
         ChromeButton {
             id: settingsTab
             objectName: "settingsTab"
-            x: window.compact ? parent.width - width - 59 : toolsTab.x + toolsTab.width + 8
-            y: window.compact ? 81 : activityTab.y
+            x: window.compact ? parent.width * .798 - width / 2 : toolsTab.x + toolsTab.width + 8
+            y: window.compact ? parent.height * .194 - height / 2 : activityTab.y
             width: 91
             height: 34
             rotation: window.compact ? 42 : 0
+            rimmed: window.compact
             padding: 0
             text: "Settings"
             primary: window.page === "settings"
@@ -310,11 +347,13 @@ ApplicationWindow {
         ChromeButton {
             id: activityTab
             objectName: "activityTab"
-            x: window.compact ? parent.width / 2 - width - 4 : parent.width / 2 - 90
-            y: window.compact ? homeContent.y + homeActions.y + homeActions.height + 2
+            x: window.compact ? parent.width / 2 - width - 9 : parent.width / 2 - 90
+            y: window.compact ? parent.height - window.rimMargin - height / 2 - 17
                               : Math.max(94, parent.height * 0.145)
             width: 86
             height: 34
+            rotation: window.compact ? 14 : 0
+            rimmed: window.compact
             padding: 0
             text: "Activity"
             primary: window.page === "activity"
@@ -330,6 +369,8 @@ ApplicationWindow {
             y: activityTab.y
             width: 70
             height: 34
+            rotation: window.compact ? -14 : 0
+            rimmed: window.compact
             padding: 0
             text: "Tools"
             primary: window.page === "tools"
@@ -340,7 +381,7 @@ ApplicationWindow {
 
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 16
+            y: window.rimMargin - 5
             spacing: 7
 
             WindowButton {
@@ -371,24 +412,24 @@ ApplicationWindow {
             id: homeContent
             visible: window.compact
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 104
+            y: 118
             width: 286
             spacing: 5
 
-            Image {
+            DesktopOrbit {
+                objectName: "homeOrbit"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: feedback.visible ? 215 : 265
                 Layout.preferredHeight: Layout.preferredWidth * 158 / 340
-                sourceSize.width: 680
-                sourceSize.height: 316
-                source: "image://tray/orbit/" + desktop.accent.slice(1)
+                accent: desktop.accent
+                running: window.compact && window.visible && window.visibility !== Window.Minimized
             }
 
             GlassPill {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 263
                 Layout.preferredHeight: status.implicitHeight + 17
-                tint: "#d0e8f9"
+                tint: desktop.accent
 
                 Label {
                     id: status
@@ -446,22 +487,40 @@ ApplicationWindow {
 
         }
 
+        Repeater {
+            model: ["left", "right"]
+            delegate: OrbitButton {
+                required property string modelData
+                readonly property string section: preferences.pins[modelData] || "none"
+                objectName: modelData + "ToolPin"
+                visible: window.compact && ["calendar", "reminders", "weather"].includes(section)
+                glyph: ["calendar", "reminders", "weather"].includes(section) ? section : "calendar"
+                text: section.charAt(0).toUpperCase() + section.slice(1)
+                iconSize: 49
+                width: 72
+                height: 68
+                x: parent.width * (modelData === "left" ? .188 : .812) - width / 2
+                y: parent.height * .394 - iconSize / 2
+                onClicked: window.openPinnedTool(section)
+            }
+        }
+
         Activity {
             activity: window.activity
             visible: window.page === "activity"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width * 0.77
+            width: window.sheetWidth
             y: Math.max(134, parent.height * 0.216)
-            height: parent.height * 0.818 - y
+            height: parent.height * 0.78 - y
         }
 
         Tools {
             tools: window.tools
             visible: window.page === "tools"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width * 0.77
+            width: window.sheetWidth
             y: Math.max(134, parent.height * 0.216)
-            height: parent.height * 0.818 - y
+            height: parent.height * (window.tools.section === "weather" ? .826 : .78) - y
             onOpenSettings: {
                 window.settingsDestination = "weather"
                 window.openPage("settings")
@@ -471,9 +530,9 @@ ApplicationWindow {
         ColumnLayout {
             visible: window.page === "settings"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width * 0.77
+            width: window.sheetWidth
             y: Math.max(134, parent.height * 0.216)
-            height: parent.height * 0.842 - y
+            height: parent.height * 0.82 - y
             spacing: 7
 
             ScrollView {

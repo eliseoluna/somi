@@ -5,7 +5,7 @@ import subprocess
 import sys
 from time import monotonic
 
-from PySide6.QtCore import (QEasingCurve, QObject, Property, QRect, QRectF, QSize,
+from PySide6.QtCore import (QEasingCurve, QObject, Property, QRect, QSize,
                             QThread, QTimer, Qt, QUrl, QVariantAnimation, Signal, Slot)
 from PySide6.QtGui import QPainter
 from PySide6.QtQml import QQmlApplicationEngine
@@ -18,13 +18,13 @@ from pywintypes import error
 from somi.desktop_activity import DesktopActivity, read_memory
 from somi.desktop_settings import DesktopSettings
 from somi.desktop_tools import DesktopTools, ToolsWorker
-from somi.tray_theme import (CYAN, LAVENDER, LIME, MAGENTA, MENU_STYLE, PANEL_STYLE, SILVER,
-                             OrbitArt, TrayArtwork, control_icon, panel_surface, somi_icon)
+from somi.tray_theme import (CYAN, LAVENDER, LIME, MAGENTA, MENU_STYLE, PANEL_STYLE, QUICK_PANEL_SIZE,
+                             SILVER, OrbitArt, TrayArtwork, control_icon, quick_panel_surface, somi_icon)
 from somi.windows_ipc import InstanceActive, PipeServer, endpoint, request
 
 
 _CONNECTION_ERRORS = (OSError, ValueError, error)
-HOME_SIZE = 424
+HOME_SIZE = 468
 SETTINGS_SIZE = 700
 _PHASES = {
     "starting": ("Starting core", LAVENDER),
@@ -202,7 +202,7 @@ class StatusPanel(QDialog):
         self._close_requested = close_requested
         self.setWindowTitle("Somi status")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFixedSize(210, 210)
+        self.setFixedSize(QUICK_PANEL_SIZE, QUICK_PANEL_SIZE)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setStyleSheet(PANEL_STYLE)
 
@@ -252,7 +252,7 @@ class StatusPanel(QDialog):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        panel_surface(painter, QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        quick_panel_surface(painter)
         painter.end()
 
     def mousePressEvent(self, event):

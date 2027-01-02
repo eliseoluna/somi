@@ -1,7 +1,9 @@
 """Desktop access to Somi's calendar, scheduler and opt-in forecasts."""
 
+from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 import sys
+from zoneinfo import ZoneInfoNotFoundError
 
 from PySide6.QtCore import QObject, Property, QProcess, Signal, Slot
 from pywintypes import error
@@ -13,14 +15,22 @@ from somi.calendar.models import TimeRange
 from somi.calendar.provider import CalendarReconnect, CalendarUnavailable
 from somi.tools.weather import Weather
 from somi.tools.weather.client import Place
+from somi.tools.weather.forecast import desktop_forecast
 
 _TOOLS_MODES = ("auto", "local", "enabled")
 
 
-def calendar_week(offset, today=None):
-    first = (today or date.today()) + timedelta(weeks=offset)
-    last = first + timedelta(days=6)
-    label = f"{first:%b %d} – {last:%b %d, %Y}"
+def calendar_period(offset, today=None, *, monthly=False):
+    today = today or date.today()
+    if monthly:
+        year, month = divmod(today.year * 12 + today.month - 1 + offset, 12)
+        first = date(year, month + 1, 1)
+        last = first.replace(day=monthrange(first.year, first.month)[1])
+        label = f"{first:%B %Y}"
+    else:
+        first = today + timedelta(weeks=offset)
+        last = first + timedelta(days=6)
+        label = f"{first:%b %d} – {last:%b %d, %Y}"
     # Resolve each midnight in the device time zone, including DST changes.
     window = TimeRange(datetime.combine(first, time.min).astimezone(),
                        datetime.combine(last + timedelta(days=1), time.min).astimezone())
@@ -31,8 +41,11 @@ def calendar_week(offset, today=None):
     except CalendarReconnect:
         return {**data, "calendarState": "reconnect", "message": "Connect or renew Google Calendar access."}
     except CalendarUnavailable:
-        return {**data, "message": "Couldn’t load this week. Check the connection and try again."}
-    for event in entries[:100]:
+        return {**data, "message": "Couldn’t load the agenda. Check the connection and try again."}
+    if monthly:
+        dates = [first + timedelta(days=index) for index in range(last.day)]
+        counts = dict.fromkeys(dates, 0)
+    for event in entries if monthly else entries[:100]:
         if event.all_day:
             start = event.when.start.astimezone(provider.zone).date()
             end = event.when.end.astimezone(provider.zone).date() - timedelta(days=1)
@@ -43,8 +56,21 @@ def calendar_week(offset, today=None):
             timing = f"{start:%a, %b %d · %I:%M %p} – {end:%I:%M %p}"
             if start.date() != end.date():
                 timing = f"{start:%a, %b %d · %I:%M %p} – {end:%a, %b %d · %I:%M %p}"
-        data["rows"].append({"title": event.title[:220] or "Untitled event", "timing": timing})
-    message = "Showing the first 100 events." if len(entries) > 100 else ""
+            start = start.date()
+            end = (event.when.end - timedelta(microseconds=1)).astimezone().date()
+        row = {"title": event.title[:220] or "Untitled event", "timing": timing}
+        if monthly:
+            row["days"] = [day.isoformat() for day in dates if start <= day <= end]
+            for day in dates:
+                if start <= day <= end:
+                    counts[day] += 1
+        data["rows"].append(row)
+    if monthly:
+        data["monthDays"] = ([{"day": "", "date": "", "count": 0}] * first.weekday()
+                             + [{"day": str(day.day), "date": day.isoformat(), "count": counts[day]}
+                                for day in dates])
+        data["selectedDate"] = (today if first <= today <= last else first).isoformat()
+    message = "Showing the first 100 events." if not monthly and len(entries) > 100 else ""
     return {**data, "calendarState": "connected", "message": message}
 
 
@@ -61,13 +87,16 @@ class ToolsWorker(QObject):
     def run(self, revision, job):
         try:
             if job["op"] == "calendar":
-                result = calendar_week(job["offset"])
+                result = calendar_period(job["offset"], monthly=job["monthly"])
             elif job["op"] == "weather":
                 result = self._forecast(job)
             else:
                 result = self._reminders(job)
-        except (OSError, ValueError, TypeError, KeyError, RuntimeError, error):
-            result = {"message": "Couldn’t complete the request. Refresh to check the current state."}
+        except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError,
+                OverflowError, RuntimeError, ZoneInfoNotFoundError, error):
+            result = {"message": ("Couldn’t get a reliable forecast. Check the place and try again."
+                                  if job["op"] == "weather" else
+                                  "Couldn’t complete the request. Refresh to check the current state.")}
             if job["op"] == "reminder-list":
                 result.update(rows=[], hasMore=False)
         self.completed.emit(revision, result)
@@ -80,15 +109,25 @@ class ToolsWorker(QObject):
         if config != self._weather_config:
             self._weather, self._weather_config = service, config
         try:
-            values = [job[key].strip() for key in ("city", "region", "country")]
-            place = Place(*values) if any(values) else service.home
+            location = job["location"].strip()
+            parts = [part.strip() for part in location.split(",")]
+            if len(parts) > 3:
+                raise ValueError("Too many location fields.")
+            if len(parts) == 2 and len(parts[1]) == 2:
+                parts.insert(1, "")
+            place = Place(*parts) if location else service.home
         except ValueError:
             return {"forecast": "", "message": "Enter a valid city, region, and country."}
         if not place:
             return {"forecast": "", "message": "Enter a city or set a home city in Settings."}
-        forecast = self._weather.lookup(place, day=job["day"])
-        return {"forecast": forecast, "location": ", ".join(
-            value for value in (place.city, place.region, place.country) if value)}
+        result = self._weather.client.read(place, "now" if job["day"] == "today" else "daily")
+        if result is None:
+            return {"message": "No single city matched. Enter the city, state or region, and country."}
+        data, age, stale = result
+        display = desktop_forecast(data, service.imperial, job["day"])
+        return {**display, "homeForecast": not location, "location": ", ".join(
+            value for value in (place.city, place.region, place.country) if value),
+            "message": f"Couldn’t refresh. Showing a forecast from {int(age // 60)} minutes ago." if stale else ""}
 
     def _reminders(self, job):
         offset = job["offset"]
@@ -118,8 +157,12 @@ class DesktopTools(QObject):
         self._busy = False
         self._revision = 0
         self._offset = 0
+        self._monthly = False
+        self._calendar_offsets = {False: 0, True: 0}
+        self._weather_mode = "today"
+        self._weather_location = ""
         self._data = {}
-        self._refresh_reminders = False
+        self._auto_load = False
         self._account_action = ""
         self._account_revision = 0
         self._calendar_state = "unknown"
@@ -137,6 +180,13 @@ class DesktopTools(QObject):
     offset = Property(int, lambda self: self._offset, notify=changed)
     hasMore = Property(bool, lambda self: self._data.get("hasMore", False), notify=changed)
     forecast = Property(str, lambda self: self._data.get("forecast", ""), notify=changed)
+    weatherRows = Property("QVariantList", lambda self: self._data.get("weatherRows", []), notify=changed)
+    weatherHero = Property("QVariantMap", lambda self: self._data.get("weatherHero", {}), notify=changed)
+    homeForecast = Property(bool, lambda self: self._data.get("homeForecast", False), notify=changed)
+    weatherMode = Property(str, lambda self: self._weather_mode, notify=changed)
+    monthly = Property(bool, lambda self: self._monthly, notify=changed)
+    monthDays = Property("QVariantList", lambda self: self._data.get("monthDays", []), notify=changed)
+    selectedDate = Property(str, lambda self: self._data.get("selectedDate", ""), notify=changed)
     location = Property(str, lambda self: self._data.get("location", ""), notify=changed)
 
     @Slot(bool)
@@ -153,16 +203,19 @@ class DesktopTools(QObject):
 
     def _reset(self):
         self._revision += 1
-        self._offset = 0
+        self._offset = self._calendar_offsets[self._monthly] if self._section == "calendar" else 0
         self._data = {}
-        self._refresh_reminders = self._visible and self._section == "reminders"
+        self._auto_load = self._visible and self._section in ("reminders", "weather")
         self.changed.emit()
         self._auto_refresh()
 
     def _auto_refresh(self):
-        if self._refresh_reminders and not self._busy:
-            self._refresh_reminders = False
-            self.refresh()
+        if self._auto_load and not self._busy:
+            self._auto_load = False
+            if self._section == "weather":
+                self.fetchWeather(self._weather_location, self._weather_mode)
+            else:
+                self.refresh()
 
     def _submit(self, job):
         self._revision += 1
@@ -175,7 +228,24 @@ class DesktopTools(QObject):
     def refresh(self):
         if self._visible and not self._busy and self._section in ("calendar", "reminders"):
             op = "calendar" if self._section == "calendar" else "reminder-list"
-            self._submit({"op": op, "offset": self._offset})
+            job = {"op": op, "offset": self._offset}
+            if self._section == "calendar":
+                job["monthly"] = self._monthly
+            self._submit(job)
+
+    @Slot(bool)
+    def setMonthly(self, monthly):
+        if self._visible and not self._busy and self._section == "calendar" and self._monthly != monthly:
+            self._monthly = monthly
+            self._offset = self._calendar_offsets[monthly]
+            self._data = {}
+            self.refresh()
+
+    @Slot(str)
+    def selectDate(self, day):
+        if self._monthly and any(row["date"] == day for row in self.monthDays):
+            self._data["selectedDate"] = day
+            self.changed.emit()
 
     @Slot(int)
     def move(self, direction):
@@ -186,6 +256,8 @@ class DesktopTools(QObject):
                 or (self._section == "reminders" and target >= 0
                     and (direction < 0 or self.hasMore))):
             self._offset = target
+            if self._section == "calendar":
+                self._calendar_offsets[self._monthly] = target
             self._data = {}
             self.refresh()
 
@@ -200,12 +272,17 @@ class DesktopTools(QObject):
         if self._visible and not self._busy and self._section == "reminders":
             self._submit({"op": "reminder-cancel", "id": item_id, "due": due, "offset": self._offset})
 
-    @Slot(str, str, str, str)
-    def fetchWeather(self, city, region, country, day):
-        if self._visible and not self._busy and self._section == "weather":
+    @Slot(str, str)
+    def fetchWeather(self, location, day):
+        if self._visible and self._section == "weather" and day in ("today", "week"):
+            self._weather_location, self._weather_mode = location[:196], day
             self._data = {}
-            self._submit({"op": "weather", "city": city[:65], "region": region[:65],
-                          "country": country[:65], "day": day})
+            if self._busy:
+                self._revision += 1
+                self._auto_load = True
+                self.changed.emit()
+            else:
+                self._submit({"op": "weather", "location": self._weather_location, "day": day})
 
     @Slot(str)
     def calendarAccount(self, action):

@@ -5,6 +5,11 @@
 # An absolute XDG_CONFIG_HOME replaces ~/.config. SOMI_CONFIG overrides the file path.
 # Copy only the sections you need. Missing settings use the defaults in settings.py.
 
+[desktop]
+# Home shortcuts. Choose calendar, reminders, weather, or none.
+left_pin = "calendar"
+right_pin = "weather"
+
 [llm]
 backend = "local"        # local | api | desktop
 base_url = "http://127.0.0.1:8080/v1"

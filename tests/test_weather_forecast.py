@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import Mock, patch
 
 from somi.tools.weather import Weather, Place, describe
+from somi.tools.weather.forecast import desktop_forecast
 
 
 class ForecastTests(unittest.TestCase):
@@ -51,6 +52,28 @@ class ForecastTests(unittest.TestCase):
         day, = self.forecast("today", "hourly", True)
         hour, = day["hours"]
         self.assertEqual((hour["hour"], hour["degrees"], hour["precipitation_percent"]), (1, 50, 30))
+
+    def test_desktop_today_starts_with_now_and_week_has_seven_local_days(self):
+        today = desktop_forecast(self.data, False, "today", self.now)
+        self.assertIn("-1 degree Celsius", today["forecast"])
+        self.assertIn("High 6°C · Low 2°C · 80% precipitation", today["weatherHero"]["detail"])
+        self.assertEqual(today["weatherHero"]["icon"], "snow")
+        self.assertEqual(today["weatherRows"][0]["title"], "1:00 AM")
+        self.assertEqual(today["weatherRows"][0]["icon"], "partly-night")
+        self.assertIn("30% precipitation", today["weatherRows"][0]["detail"])
+        daily = self.data["daily"]
+        for offset in range(4, 9):
+            daily["time"].append((self.now.date() + timedelta(days=offset - 1)).isoformat())
+            for key in ("weather_code", "temperature_2m_min", "temperature_2m_max",
+                        "precipitation_probability_max"):
+                daily[key].append(daily[key][-1])
+        week = desktop_forecast(self.data, True, "week", self.now)
+        rows = week["weatherRows"]
+        self.assertEqual(len(rows), 7)
+        self.assertEqual((week["weatherHero"]["low"], week["weatherHero"]["high"]), (36, 45))
+        self.assertEqual(rows[0]["title"], "Today")
+        self.assertIn("High 43°F", rows[0]["detail"])
+        self.assertIn("No precipitation forecast", rows[1]["detail"])
 
     def test_missing_location_stale_and_invalid_data(self):
         service = Weather(Mock(), None, False)

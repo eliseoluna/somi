@@ -23,6 +23,7 @@ accessible and **Quit Somi** exits.
 Home is a compact circular window. Choose **Settings** on its rim to
 open a larger circle, then choose **Home** to return to the compact size.
 Use the diagonal arrow to expand Settings further when the screen has room.
+Change the left and right Home shortcuts under **Settings → Home tool pins**.
 
 Choose **Quick controls** from the tray menu to open the smaller circular
 status panel. Hover over an icon to see its action. Drag the background to
@@ -45,20 +46,22 @@ Open **Activity** on Home to view:
   minimizing the window, or closing it disables the display and clears
   its contents.
 
-Open **Tools** on Home for the weekly Google Calendar agenda, timers and
+Open **Tools** on Home for the Google Calendar agenda, timers and
 reminders, and forecasts. Each view stays inside the circular window.
 
-- **Calendar** loads the primary calendar on request. **Connect** opens
-  Google’s read-only consent flow using the setup below. Use the arrows
-  to change weeks and **Disconnect** to remove access.
+- **Calendar** loads the primary calendar on request. Switch between a weekly
+  agenda and a month grid, then select a date in the grid to see its events.
+  **Connect** opens Google’s read-only consent flow and **Disconnect** removes access.
 - **Reminders** lists pending timers and reminders from the running
   core. Add a timer with a duration such as `10 minutes`, or give a
   reminder a name and a time such as `tomorrow at 9 am` or
   `every Monday at 9 am`. Confirm before cancelling a listed item.
-- **Weather** checks a named place or your configured home. Use **Weather
-  settings** to enable Open-Meteo and optionally set a home. Desktop
-  forecasts use saved settings immediately. Restart the core to apply
-  them to voice requests.
+- **Weather** loads the configured home forecast when opened. **Today** shows
+  current conditions, daily highs and lows, and remaining hourly forecasts.
+  **Week** shows seven days starting today. Enter a place as
+  `City, state, country` and press Enter to look it up. Use **Weather settings**
+  to enable Open-Meteo or set a home. Restart the core to apply saved settings
+  to voice requests.
 
 The desktop starts the core if needed. If you still need to enter an API key,
 start `.\Run-Somi.cmd` in a terminal first. Existing Windows installs can

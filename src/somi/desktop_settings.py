@@ -18,6 +18,10 @@ def field(key, label, kind="text", *, options=(), minimum=0, maximum=0, help_tex
 
 
 SECTIONS = [
+    {"title": "Home tool pins", "fields": [
+        field("desktop.left_pin", "Left pin", "choice", options=("none", "calendar", "reminders", "weather")),
+        field("desktop.right_pin", "Right pin", "choice", options=("none", "calendar", "reminders", "weather")),
+    ]},
     {"title": "Listening", "fields": [
         field("audio.input_device", "Microphone", help_text="Exact device name. Leave blank for the system default."),
         field("audio.interruptible", "Allow interruptions during speech", "bool",
@@ -112,6 +116,10 @@ class DesktopSettings(QObject):
 
     sections = Property("QVariantList", lambda self: SECTIONS, constant=True)
     values = Property("QVariantMap", lambda self: self._values, notify=changed)
+    pins = Property("QVariantMap", lambda self: {
+        side: self._saved.get(f"desktop.{side}_pin", settings.DEFAULTS["desktop"][f"{side}_pin"])
+        for side in ("left", "right")
+    }, notify=changed)
     overrides = Property("QVariantMap", lambda self: self._overrides, notify=changed)
     editable = Property(bool, lambda self: self._editable, notify=changed)
     dirty = Property(bool, lambda self: self._values != self._saved, notify=changed)

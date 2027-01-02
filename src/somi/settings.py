@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 DEFAULTS = {
+    "desktop": {"left_pin": "calendar", "right_pin": "weather"},
     "weather": {"enabled": False, "city": "", "region": "", "country": "", "cache_minutes": 10},
     "tools": {"mode": "auto"},
     "personality": {"tone": "neutral", "length": "standard", "units": "default"},

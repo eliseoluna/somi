@@ -13,7 +13,6 @@ ColumnLayout {
     readonly property bool weather: tools.section === "weather"
     property bool disconnecting: false
     property var pendingCancel: null
-    property string forecastDay: "now"
     spacing: 9
 
     function select(section) {
@@ -115,7 +114,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 visible: view.calendar
-                Reading { text: "Google Calendar"; font.weight: Font.DemiBold }
+                Reading { text: "Google Calendar · Read-only"; font.weight: Font.DemiBold }
                 SectionPill {
                     objectName: "connectCalendarButton"
                     text: tools.calendarState === "reconnect" || tools.calendarState === "connected"
@@ -130,9 +129,47 @@ ColumnLayout {
                     onClicked: view.disconnecting = true
                 }
             }
-            Note {
+            RowLayout {
+                Layout.fillWidth: true
                 visible: view.calendar
-                text: "Primary calendar · read-only"
+                SectionPill {
+                    objectName: "calendarWeekButton"
+                    text: "Week"
+                    selected: !tools.monthly
+                    enabled: !tools.busy
+                    onClicked: tools.setMonthly(false)
+                }
+                SectionPill {
+                    objectName: "calendarMonthButton"
+                    text: "Month"
+                    selected: tools.monthly
+                    enabled: !tools.busy
+                    onClicked: tools.setMonthly(true)
+                }
+                SectionPill {
+                    Layout.preferredWidth: 34
+                    text: "‹"
+                    Accessible.name: tools.monthly ? "Previous month" : "Previous week"
+                    enabled: !tools.busy && tools.offset > -52
+                    onClicked: tools.move(-1)
+                }
+                Reading {
+                    text: tools.calendarRange || (tools.monthly ? "Calendar month" : "Calendar week")
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                SectionPill {
+                    Layout.preferredWidth: 34
+                    text: "›"
+                    Accessible.name: tools.monthly ? "Next month" : "Next week"
+                    enabled: !tools.busy && tools.offset < 52
+                    onClicked: tools.move(1)
+                }
+                SectionPill {
+                    objectName: "refreshToolButton"
+                    text: tools.calendarRange ? "Refresh" : "Load agenda"
+                    enabled: !tools.busy
+                    onClicked: tools.refresh()
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -152,37 +189,39 @@ ColumnLayout {
                     }
                 }
             }
-            RowLayout {
+            GridLayout {
+                objectName: "calendarMonthGrid"
+                visible: view.calendar && tools.monthly && tools.monthDays.length > 0
                 Layout.fillWidth: true
-                visible: view.calendar
-                spacing: 5
-                SectionPill {
-                    Layout.preferredWidth: 34
-                    text: "‹"
-                    Accessible.name: "Previous week"
-                    enabled: !tools.busy && tools.offset > -52
-                    onClicked: tools.move(-1)
+                columns: 7
+                uniformCellWidths: true
+                columnSpacing: 3
+                rowSpacing: 2
+                Repeater {
+                    model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                    delegate: Note {
+                        required property string modelData
+                        text: modelData
+                        horizontalAlignment: Text.AlignHCenter
+                    }
                 }
-                Reading {
-                    text: tools.calendarRange || "Calendar week"
-                    horizontalAlignment: Text.AlignHCenter
-                }
-                SectionPill {
-                    Layout.preferredWidth: 34
-                    text: "›"
-                    Accessible.name: "Next week"
-                    enabled: !tools.busy && tools.offset < 52
-                    onClicked: tools.move(1)
-                }
-            }
-            SectionPill {
-                objectName: "refreshToolButton"
-                visible: view.calendar || view.reminders
-                text: view.calendar && !tools.calendarRange ? "Load agenda" : "Refresh"
-                enabled: !tools.busy
-                onClicked: {
-                    view.pendingCancel = null
-                    tools.refresh()
+                Repeater {
+                    model: view.calendar && tools.monthly ? tools.monthDays : []
+                    delegate: Item {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 26
+                        SectionPill {
+                            anchors.fill: parent
+                            visible: parent.modelData.day !== ""
+                            padding: 0
+                            text: parent.modelData.day + (parent.modelData.count ? " ·" : "")
+                            selected: parent.modelData.date === tools.selectedDate
+                            Accessible.name: parent.modelData.date + ", " + parent.modelData.count + " events"
+                            onClicked: tools.selectDate(parent.modelData.date)
+                        }
+                    }
                 }
             }
             ColumnLayout {
@@ -191,6 +230,15 @@ ColumnLayout {
                 spacing: 6
                 RowLayout {
                     Layout.fillWidth: true
+                    SectionPill {
+                        objectName: "refreshRemindersButton"
+                        text: "Refresh"
+                        enabled: !tools.busy
+                        onClicked: {
+                            view.pendingCancel = null
+                            tools.refresh()
+                        }
+                    }
                     SectionPill {
                         text: "Reminder"
                         selected: !timerMode.selected
@@ -243,50 +291,28 @@ ColumnLayout {
                 Field {
                     id: city
                     objectName: "weatherCity"
-                    Accessible.name: "City"
-                    maximumLength: 64
-                    placeholderText: "City (leave fields blank for home)"
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Field {
-                        id: region
-                        Accessible.name: "Region"
-                        maximumLength: 64
-                        placeholderText: "Region"
-                    }
-                    Field {
-                        id: country
-                        Accessible.name: "Country code"
-                        maximumLength: 64
-                        placeholderText: "Country code"
-                    }
+                    Accessible.name: "City, state or region, and country. Press Enter to search, or leave blank for home."
+                    maximumLength: 196
+                    placeholderText: "City, state, country · Enter to search"
+                    onAccepted: tools.fetchWeather(text, tools.weatherMode)
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 4
                     Repeater {
-                        model: ["Now", "Today", "Tomorrow", "Weekend"]
+                        model: ["Today", "Week"]
                         delegate: SectionPill {
                             required property string modelData
+                            objectName: "weather" + modelData + "Button"
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             padding: 4
                             text: modelData
-                            selected: view.forecastDay === modelData.toLowerCase()
+                            selected: tools.weatherMode === modelData.toLowerCase()
                             Accessible.checkable: true
                             Accessible.checked: selected
-                            onClicked: view.forecastDay = modelData.toLowerCase()
+                            onClicked: tools.fetchWeather(city.text, modelData.toLowerCase())
                         }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    SectionPill {
-                        objectName: "fetchWeatherButton"
-                        text: "Get forecast"
-                        enabled: !tools.busy
-                        onClicked: tools.fetchWeather(city.text, region.text, country.text, view.forecastDay)
                     }
                     SectionPill {
                         objectName: "weatherSettingsButton"
@@ -294,32 +320,37 @@ ColumnLayout {
                         onClicked: view.openSettings()
                     }
                 }
-                Reading {
-                    visible: tools.forecast.length > 0
-                    text: tools.location
-                    font.weight: Font.DemiBold
-                }
-                Reading {
-                    visible: tools.forecast.length > 0
-                    text: tools.forecast
-                }
                 Note {
-                    visible: tools.forecast.length > 0
-                    text: "Weather by Open-Meteo · Locations by GeoNames"
+                    visible: tools.message.length > 0 || tools.busy
+                    text: tools.message || "Loading forecast…"
+                }
+                WeatherForecast {
+                    Layout.fillWidth: true
+                    visible: tools.location.length > 0
+                    running: visible && Window.window && Window.window.visibility !== Window.Minimized
+                    weekly: tools.weatherMode === "week"
+                    rows: tools.weatherRows
+                    hero: tools.weatherHero
+                    location: tools.location
+                    home: tools.homeForecast
                 }
             }
 
             Note {
-                visible: tools.message.length > 0 || tools.busy
+                visible: !view.weather && (tools.message.length > 0 || tools.busy)
                 text: tools.message || "Loading…"
             }
             Note {
-                visible: !tools.busy && !tools.message && !tools.rows.length
+                visible: !tools.busy && !tools.message
                          && (view.reminders || (view.calendar && tools.calendarState === "connected" && tools.calendarRange))
-                text: view.calendar ? "No events this week." : "No timers or reminders on this page."
+                         && !agenda.model.length
+                text: view.calendar ? (tools.monthly ? "No events on this day." : "No events this week.")
+                                    : "No timers or reminders on this page."
             }
             Repeater {
-                model: view.weather ? [] : tools.rows
+                id: agenda
+                model: view.weather ? [] : view.calendar && tools.monthly
+                       ? tools.rows.filter(row => row.days.includes(tools.selectedDate)) : tools.rows
                 delegate: RowLayout {
                     id: item
                     required property var modelData

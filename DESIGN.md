@@ -365,7 +365,7 @@ Windows Credential Manager entry. Access tokens stay in memory. The Google
 adapter requests expanded occurrences from the primary calendar with a
 restricted field list. Status requests only the time zone. Disconnect removes
 the credential locally and attempts Google revocation. The desktop opens
-the same connection commands on request and reads a week at a time from
+the same connection commands on request and reads a week or month at a time from
 the primary calendar. It keeps agenda titles inside the desktop view.
 
 The desktop submits structured timer and reminder commands over the local

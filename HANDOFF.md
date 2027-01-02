@@ -140,11 +140,18 @@ data. Live Google sign-in, requests to Open-Meteo and spoken delivery
 were outside this verification. One specification-only DeepSeek Harness
 attempt returned no files. Implementation and tests were completed locally.
 
+The desktop polish keeps the circle and adds an animated Home orbit, a rounded
+silver rim with overlapping controls, and two configurable chrome tool pins.
+Quick controls shares Home’s orbit animation and stops it while hidden.
+Calendar has a selectable month grid and a combined period toolbar. Weather opens
+directly to Today or Week with one location field, illustrated current conditions,
+vertical temperature charts, and destination-local dates and times.
+
 ## Next session
 
 Begin **3.4F** with calendar creation and editing, separate write
 authorization and confirmed previews.
 
-The baseline is **385 desktop tests and 5 server tests**. See
+The baseline is **389 desktop tests and 5 server tests**. See
 [ROADMAP.md](ROADMAP.md) for phase details, [DESIGN.md](DESIGN.md) for
 architecture and [AGENTS.md](AGENTS.md) for the development workflow.

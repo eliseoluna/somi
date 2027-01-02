@@ -40,6 +40,87 @@ def _temp(value):
     return number(value, -150, 100)
 
 
+def _weather_icon(code, daylight=True):
+    if code in (0, 1):
+        return "sun" if daylight else "moon"
+    if code == 2:
+        return "partly" if daylight else "partly-night"
+    if code in (45, 48):
+        return "fog"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "snow"
+    if code in (95, 96, 99):
+        return "storm"
+    return "cloud" if code == 3 else "rain"
+
+
+def desktop_forecast(data, imperial, mode, instant=None):
+    """Render destination-local daily and hourly rows from one provider snapshot."""
+    zone = ZoneInfo(data["timezone"])
+    now = (instant or datetime.now(zone)).astimezone(zone)
+    today = now.date()
+    unit = "°F" if imperial else "°C"
+
+    def temperature(value):
+        value = _temp(value)
+        return round(value * 1.8 + 32 if imperial else value)
+
+    def rain_text(chance):
+        return f"{round(chance)}% precipitation" if chance else "No precipitation forecast"
+
+    daily_data = data["daily"]
+    daily_dates = daily_data["time"]
+    today_index = daily_dates.index(today.isoformat())
+    sunrise, sunset = (daily_data.get(key) for key in ("sunrise", "sunset"))
+
+    def daylight(at):
+        if sunrise and sunset:
+            return (datetime.fromisoformat(sunrise[today_index]) <= at
+                    < datetime.fromisoformat(sunset[today_index]))
+        return 6 <= at.hour < 19
+
+    days = []
+    for offset in range(1 if mode == "today" else 7):
+        day = today + timedelta(days=offset)
+        index = daily_dates.index(day.isoformat())
+        high, low = (temperature(daily_data[key][index]) for key in ("temperature_2m_max", "temperature_2m_min"))
+        chance = number(daily_data["precipitation_probability_max"][index], 0, 100)
+        code = daily_data["weather_code"][index]
+        description = condition(code)
+        days.append({"title": "Today" if offset == 0 else day.strftime("%a, %b %d"),
+                     "detail": f"{description} · High {high}{unit} · Low {low}{unit} · {rain_text(chance)}",
+                     "icon": _weather_icon(code), "condition": description, "low": low, "high": high,
+                     "precipitation": round(chance)})
+    hero = {"unit": unit, **days[0]}
+    if mode == "week":
+        warmest = max(days, key=lambda row: row["high"])
+        hero.update(high=warmest["high"], low=min(row["low"] for row in days),
+                    icon=warmest["icon"], description=f"Warmest day · {warmest['title']}")
+        return {"forecast": "", "weatherRows": days, "weatherHero": hero}
+    headline = describe(data, "now", "summary", imperial, instant=now)
+    current_data = data["current"]
+    current_code = current_data["weather_code"]
+    is_daylight = daylight(now.replace(tzinfo=None))
+    hero.update(temperature=temperature(current_data["temperature_2m"]),
+                feels=temperature(current_data["apparent_temperature"]),
+                description=condition(current_code), icon=_weather_icon(current_code, is_daylight),
+                night=not is_daylight)
+    rows = []
+    hourly = data["hourly"]
+    for index, stamp in enumerate(hourly["time"]):
+        hour = datetime.fromisoformat(stamp)
+        if hour.date() != today or hour < now.replace(tzinfo=None, minute=0, second=0, microsecond=0):
+            continue
+        temp = temperature(hourly["temperature_2m"][index])
+        code = hourly["weather_code"][index]
+        description = condition(code)
+        chance = number(hourly["precipitation_probability"][index], 0, 100)
+        rows.append({"title": hour.strftime("%I:%M %p").lstrip("0"), "icon": _weather_icon(code, daylight(hour)),
+                     "detail": f"{temp}{unit} · {description} · {rain_text(chance)}", "condition": description,
+                     "low": temp, "high": temp, "precipitation": round(chance)})
+    return {"forecast": headline, "weatherRows": rows, "weatherHero": hero}
+
+
 def _hours(data, target, now, imperial):
     rows = []
     for i, stamp in enumerate(data["time"]):

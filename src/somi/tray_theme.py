@@ -1,16 +1,20 @@
 """Reflective silver and translucent color for Somi's desktop controls."""
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, QRectF, Qt, QUrl
+from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QIcon, QLinearGradient, QPainter, QPainterPath,
+                           QPen, QPixmap, QRadialGradient)
 from PySide6.QtQuick import QQuickImageProvider
-from PySide6.QtWidgets import QWidget
+from PySide6.QtQuickWidgets import QQuickWidget
 
 
-LAVENDER = "#bda3fb"
-CYAN = "#69e9f4"
-MAGENTA = "#ff92d9"
-LIME = "#b9f28f"
-SILVER = "#b5b7cb"
+LAVENDER = "#b18aff"
+CYAN = "#36deff"
+MAGENTA = "#ff55ad"
+LIME = "#99ef4f"
+SILVER = "#bac5d8"
+QUICK_PANEL_SIZE = 210
 
 
 def _gradient(gradient, stops):
@@ -30,7 +34,8 @@ def _chrome(painter, bounds):
     painter.drawEllipse(bounds)
 
 
-def panel_surface(painter, bounds):
+def quick_panel_surface(painter):
+    bounds = QRectF(1, 1, QUICK_PANEL_SIZE - 2, QUICK_PANEL_SIZE - 2)
     _chrome(painter, bounds)
     glass = bounds.adjusted(6, 6, -6, -6)
     pearl = _gradient(QLinearGradient(glass.topLeft(), glass.bottomRight()), (
@@ -41,7 +46,38 @@ def panel_surface(painter, bounds):
     painter.drawEllipse(glass)
 
 
-def _orb(painter, accent):
+def desktop_rim(painter, bounds):
+    radius = bounds.width() / 2
+    inset = bounds.width() * .02475
+    inner = 1 - inset / radius
+    rim = QRadialGradient(bounds.center(), radius)
+    for position, color in (
+        (0, "#7585a1"), (.12, "#8392ac"), (.30, "#b8c6da"), (.46, "#edf4ff"),
+        (.58, "#fcfeff"), (.71, "#e2ebf9"), (.85, "#adbcd3"), (1, "#7c8da7"),
+    ):
+        rim.setColorAt(inner + position * (1 - inner), QColor(color))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(rim)
+    painter.drawEllipse(bounds)
+
+    light = _gradient(QConicalGradient(bounds.center(), 127), (
+        (0, "#84ffffff"), (.20, "#10ffffff"), (.46, "#48546688"),
+        (.62, "#29546688"), (.86, "#24ffffff"), (1, "#84ffffff"),
+    ))
+    half = inset / 2
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(QBrush(light), inset))
+    painter.drawEllipse(bounds.adjusted(half, half, -half, -half))
+
+    face = bounds.adjusted(inset, inset, -inset, -inset)
+    painter.setPen(QPen(QColor("#a4b2ca"), inset * .06))
+    painter.setBrush(_gradient(QLinearGradient(face.topLeft(), face.bottomRight()), (
+        (0, "#eaf5ff"), (.48, "#d8e7f7"), (1, "#ded6f6"),
+    )))
+    painter.drawEllipse(face)
+
+
+def _orb(painter, accent, *, luminous=False):
     _chrome(painter, QRectF(2, 2, 60, 60))
     _chrome(painter, QRectF(6, 6, 52, 52))
     glass = _gradient(QLinearGradient(11, 9, 52, 58), (
@@ -51,6 +87,17 @@ def _orb(painter, accent):
     painter.setPen(QPen(QColor("#242a50"), 1.2))
     painter.setBrush(glass)
     painter.drawEllipse(QRectF(11, 11, 42, 42))
+    if luminous:
+        color = QColor(accent)
+        painter.setPen(QPen(color, 1.5))
+        tint = QColor(color)
+        tint.setAlpha(130)
+        tint_edge = QColor(color)
+        tint_edge.setAlpha(30)
+        painter.setBrush(_gradient(QRadialGradient(32, 30, 22), (
+            (0, tint), (1, tint_edge),
+        )))
+        painter.drawEllipse(QRectF(12, 12, 40, 40))
 
     glare = _gradient(QLinearGradient(0, 12, 0, 29), (
         (0, "#e8ffffff"), (1, "#00ffffff"),
@@ -59,7 +106,8 @@ def _orb(painter, accent):
     painter.setBrush(glare)
     painter.drawEllipse(QRectF(16, 13, 32, 15))
 
-    painter.setPen(QPen(QColor(accent), 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    color = QColor(accent).lighter(115) if luminous else QColor(accent)
+    painter.setPen(QPen(color, 6 if luminous else 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
     for x, top, bottom in ((21, 30, 37), (32, 23, 43), (43, 28, 39)):
         painter.drawLine(x, top, x, bottom)
 
@@ -91,74 +139,59 @@ def _bubble(painter, x, y, radius, color):
     painter.drawEllipse(QRectF(x - radius * .56, y - radius * .66, radius * .65, radius * .24))
 
 
-class OrbitArt(QWidget):
-    """A scalable illustration driven by the current tray status color."""
+class OrbitArt(QQuickWidget):
+    """Host the Home ornament in the compact QWidget panel."""
 
     def __init__(self):
         super().__init__()
         self._accent = CYAN
-        self.setFixedHeight(158)
+        self.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
+        self.setClearColor(Qt.GlobalColor.transparent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def set_accent(self, accent):
         self._accent = accent
-        self.update()
+        if item := self.rootObject():
+            item.setProperty("accent", accent)
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        scale = min(self.width() / 340, self.height() / 158)
-        painter.translate((self.width() - 340 * scale) / 2, (self.height() - 158 * scale) / 2)
-        painter.scale(scale, scale)
+    def showEvent(self, event):
+        if self.source().isEmpty():
+            self.engine().addImageProvider("tray", TrayArtwork())
+            self.setInitialProperties({
+                "accent": self._accent, "running": False, "panelSize": QUICK_PANEL_SIZE,
+                "panelX": self.x(), "panelY": self.y(),
+            })
+            self.setSource(QUrl.fromLocalFile(str(Path(__file__).with_name("qml") / "QuickControlsOrbit.qml")))
+        super().showEvent(event)
+        if item := self.rootObject():
+            item.setProperty("running", True)
 
-        _paint_orbit(painter, self._accent)
-        painter.end()
+    def hideEvent(self, event):
+        if item := self.rootObject():
+            item.setProperty("running", False)
+        super().hideEvent(event)
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if item := self.rootObject():
+            item.setProperty("panelX", self.x())
+            item.setProperty("panelY", self.y())
 
 
-def _paint_orbit(painter, accent):
-    painter.save()
-    painter.translate(170, 79)
-    painter.scale(1, .54)
-    halo = _gradient(QRadialGradient(QPointF(0, 0), 145), (
-        (0, "#b5f6ffff"), (.42, "#a0a1eefc"), (.69, "#5fbca4fc"), (1, "#00d7d9ff"),
-    ))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(halo)
-    painter.drawEllipse(QPointF(0, 0), 145, 145)
-    painter.restore()
-
-    # Tilt the ring around the orb and keep the front arc in its own pass.
-    painter.save()
-    painter.translate(170, 83)
-    painter.rotate(-16)
-    ring = QRectF(-117, -39, 234, 78)
-    painter.setPen(QPen(QColor("#7596c0"), 2))
+def _desktop_ring(painter, front):
+    ring = QRectF(5, 5, 234, 78)
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawEllipse(ring)
-    painter.setPen(QPen(QColor("#d9ffffff"), 1.5))
-    painter.drawEllipse(ring.adjusted(5, 4, -5, -4))
-    painter.restore()
-
-    _bubble(painter, 73, 49, 20, "#acb0d2fa")
-    _bubble(painter, 250, 46, 28, "#a5d8b9fa")
-    _bubble(painter, 284, 99, 12, "#b29be8ff")
-    _bubble(painter, 92, 126, 12, "#accbbbff")
-    _bubble(painter, 233, 128, 7, "#b2efc5ff")
-
-    painter.save()
-    painter.translate(111, 23)
-    painter.scale(118 / 64, 118 / 64)
-    _orb(painter, accent)
-    painter.restore()
-
-    painter.save()
-    painter.translate(170, 83)
-    painter.rotate(-16)
-    painter.setPen(QPen(QColor("#e8ffffff"), 2.2))
-    painter.drawArc(ring, 190 * 16, 138 * 16)
-    painter.setPen(QPen(QColor("#9aa9cc"), 1.25))
-    painter.drawArc(ring.adjusted(3, 3, -3, -3), 194 * 16, 127 * 16)
-    painter.restore()
+    if front:
+        painter.setPen(QPen(QColor("#e8ffffff"), 2.2))
+        painter.drawArc(ring, 190 * 16, 138 * 16)
+        painter.setPen(QPen(QColor("#9aa9cc"), 1.25))
+        painter.drawArc(ring.adjusted(3, 3, -3, -3), 194 * 16, 127 * 16)
+    else:
+        painter.setPen(QPen(QColor("#7596c0"), 2))
+        painter.drawEllipse(ring)
+        painter.setPen(QPen(QColor("#d9ffffff"), 1.5))
+        painter.drawEllipse(ring.adjusted(5, 4, -5, -4))
 
 
 def control_icon(kind):
@@ -170,7 +203,8 @@ def control_icon(kind):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.scale(size / 56, size / 56)
         _chrome(painter, QRectF(3, 3, 50, 50))
-        accent = {"microphone": CYAN, "speaker": LAVENDER, "power": MAGENTA}[kind]
+        accent = {"microphone": CYAN, "speaker": LAVENDER, "power": MAGENTA,
+                  "calendar": LAVENDER, "weather": "#f6d17a", "reminders": "#a5e6e0"}[kind]
         glass = _gradient(QLinearGradient(0, 8, 0, 48), (
             (0, "#fcfdff"), (.42, "#e4e7fd"), (.47, accent), (1, "#eaf2ff"),
         ))
@@ -188,12 +222,92 @@ def control_icon(kind):
                          ((28, 36), (22, 31)), ((22, 31), (18, 31)), ((18, 31), (18, 25))):
                 painter.drawLine(*a, *b)
             painter.drawArc(QRectF(25, 21, 13, 14), -62 * 16, 124 * 16)
-        else:
+        elif kind == "power":
             painter.drawLine(28, 16, 28, 27)
             painter.drawArc(QRectF(19, 20, 18, 18), 130 * 16, 280 * 16)
+        elif kind == "calendar":
+            painter.drawRoundedRect(QRectF(18, 20, 20, 18), 3, 3)
+            painter.drawLine(18, 26, 38, 26)
+            painter.drawLine(23, 17, 23, 23)
+            painter.drawLine(33, 17, 33, 23)
+            for x in (24, 28, 32):
+                painter.drawPoint(x, 32)
+        elif kind == "weather":
+            painter.drawEllipse(QRectF(24, 17, 12, 12))
+            painter.drawLine(30, 14, 30, 15)
+            painter.drawLine(38, 19, 40, 18)
+            painter.setBrush(QColor("#f5fbff"))
+            painter.drawPath(_cloud(QRectF(15, 23, 25, 15)))
+        else:
+            painter.drawArc(QRectF(21, 18, 14, 19), 0, 180 * 16)
+            painter.drawLine(21, 27, 18, 35)
+            painter.drawLine(35, 27, 38, 35)
+            painter.drawLine(18, 35, 38, 35)
+            painter.drawPoint(28, 39)
         painter.end()
         icon.addPixmap(pixmap)
     return icon
+
+
+def _cloud(bounds):
+    path = QPainterPath()
+    x, y, w, h = bounds.x(), bounds.y(), bounds.width(), bounds.height()
+    path.moveTo(x + .18 * w, y + .94 * h)
+    path.cubicTo(x - .07 * w, y + .94 * h, x - .07 * w, y + .35 * h, x + .20 * w, y + .36 * h)
+    path.cubicTo(x + .26 * w, y - .10 * h, x + .62 * w, y - .12 * h, x + .70 * w, y + .30 * h)
+    path.cubicTo(x + 1.06 * w, y + .21 * h, x + 1.07 * w, y + .95 * h, x + .81 * w, y + .94 * h)
+    path.closeSubpath()
+    return path
+
+
+def _weather_art(painter, kind):
+    if kind in ("sun", "partly"):
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_gradient(QRadialGradient(40, 23, 30), (
+            (0, "#ffffe7a2"), (.53, "#fff4cb65"), (.56, "#62ffcb5b"), (1, "#00ffcb5b"),
+        )))
+        painter.drawEllipse(QPointF(40, 23), 30, 30)
+    if kind in ("moon", "partly-night"):
+        crescent = QPainterPath()
+        crescent.addEllipse(QRectF(25, 7, 32, 32))
+        shadow = QPainterPath()
+        shadow.addEllipse(QRectF(36, 3, 28, 27))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_gradient(QLinearGradient(26, 8, 53, 36), (
+            (0, "#ffffff"), (.56, "#e5e0ff"), (1, "#a1b5e4"),
+        )))
+        painter.drawPath(crescent.subtracted(shadow))
+    if kind in ("sun", "moon"):
+        return
+    cloud = QRectF(7, 22, 48, 27)
+    painter.setPen(QPen(QColor("#869bc2"), 1))
+    painter.setBrush(_gradient(QLinearGradient(0, 22, 0, 48), (
+        (0, "#ffffff"), (.44, "#eef7ff"), (1, "#a5bde5"),
+    )))
+    painter.drawPath(_cloud(cloud))
+    pen = QPen(QColor("#3e74b3"), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    if kind == "rain":
+        for x in (23, 33, 43):
+            painter.drawLine(x, 50, x - 4, 57)
+    elif kind == "snow":
+        painter.setPen(QPen(QColor("#6588bd"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for x, y in ((21, 52), (31, 57), (43, 52)):
+            painter.drawPoint(x, y)
+    elif kind == "fog":
+        painter.drawLine(15, 50, 48, 50)
+        painter.drawLine(20, 55, 43, 55)
+    elif kind == "storm":
+        bolt = QPainterPath(QPointF(33, 43))
+        bolt.lineTo(25, 53)
+        bolt.lineTo(32, 53)
+        bolt.lineTo(29, 62)
+        bolt.lineTo(42, 49)
+        bolt.lineTo(34, 49)
+        bolt.closeSubpath()
+        painter.setPen(QPen(QColor("#b18841"), .8))
+        painter.setBrush(QColor("#ffe49b"))
+        painter.drawPath(bolt)
 
 
 class TrayArtwork(QQuickImageProvider):
@@ -212,13 +326,22 @@ class TrayArtwork(QQuickImageProvider):
             painter = QPainter(pixmap)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             width, height = pixmap.width(), pixmap.height()
-            if kind == "orbit":
-                painter.scale(width / 340, height / 158)
-                _paint_orbit(painter, "#" + variant)
+            if kind == "orb":
+                painter.scale(width / 64, height / 64)
+                _orb(painter, "#" + variant, luminous=True)
+            elif kind in ("ring-front", "ring-back"):
+                painter.scale(width / 244, height / 88)
+                _desktop_ring(painter, kind == "ring-front")
             elif kind == "pearl":
-                panel_surface(painter, QRectF(1, 1, width - 2, height - 2))
+                desktop_rim(painter, QRectF(2, 2, width - 4, height - 4))
+            elif kind == "quick-panel":
+                painter.scale(width / QUICK_PANEL_SIZE, height / QUICK_PANEL_SIZE)
+                quick_panel_surface(painter)
             elif kind == "bubble":
                 _bubble(painter, width / 2, height / 2, min(width, height) / 2 - 1, "#" + variant)
+            elif kind == "sky":
+                painter.scale(width / 64, height / 64)
+                _weather_art(painter, variant)
             painter.end()
         size.setWidth(pixmap.width())
         size.setHeight(pixmap.height())
